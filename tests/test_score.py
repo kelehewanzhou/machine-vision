@@ -150,7 +150,7 @@ def test_crop_candidate_data_adapt():
 
 
 def test_composition_offset_penalty():
-    """【新增】测试升级构图模块：主体偏移带来失衡扣分逻辑"""
+    """测试升级构图模块：主体偏移带来失衡扣分逻辑"""
     # 主体完全居中，几乎不扣分
     raw1, score1 = score.calculate_composition(
         subject_coverage=0.9,
