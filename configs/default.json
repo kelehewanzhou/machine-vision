@@ -1,0 +1,45 @@
+{
+  "schema_version": "1.0",
+  "mode": "best_original",
+  "image": {
+    "max_image_pixels": 40000000
+  },
+  "crop": {
+    "aspect_ratios": [[1, 1], [4, 5], [16, 9]],
+    "scales": [0.8, 0.9, 1.0],
+    "positions": [0.0, 0.5, 1.0],
+    "iou_threshold": 0.85,
+    "backend_options": {}
+  },
+  "score": {
+    "weights": {
+      "sharpness": 0.25,
+      "exposure": 0.20,
+      "color": 0.15,
+      "aesthetic": 0.20,
+      "composition": 0.20
+    },
+    "normalization_id": "pending",
+    "scoring_profile_id": "pending",
+    "aesthetic_enabled": false,
+    "model_id": null,
+    "backend_options": {}
+  },
+  "rank": {
+    "top_k": 3,
+    "score_gap_threshold": 5.0,
+    "vlm_confidence_threshold": 0.7,
+    "prefer_original_threshold": 3.0
+  },
+  "vlm": {
+    "enabled": false,
+    "model_id": null,
+    "prompt_id": "pairwise_v1",
+    "timeout_seconds": 30,
+    "max_retries": 2,
+    "backend_options": {}
+  },
+  "runtime": {
+    "run_id": null
+  }
+}
