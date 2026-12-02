@@ -1,3 +1,4 @@
+"""不联网、不要 API Key 的接口单元测试；使用明确标注的固定假响应。"""
 import tempfile
 import unittest
 from pathlib import Path
