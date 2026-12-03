@@ -1,5 +1,4 @@
 import csv
-__test__ = False  # 本文件为命令行数据集基准脚本，images/name 不是 pytest fixture。
 import time
 import tempfile
 import argparse
@@ -7,6 +6,7 @@ from collections import Counter
 from datetime import datetime
 import sys
 from pathlib import Path
+import json
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
@@ -59,20 +59,31 @@ def load_dataset(name):
     return images
 
 def test_best_original(images):
-    cfg = {
-        "mode": "best_original",
-        "runtime": {"run_id": "dataset_a_original"}
-    }
+    cfg = json.loads(
+        (ROOT / "configs" / "default.json").read_text(
+            encoding="utf-8"
+        )
+    )
+
+    cfg["mode"] = "best_original"
+    cfg["runtime"]["run_id"] = "dataset_original"
 
     passed = 0
     failed = []
+    status_counts = Counter()
+    subject_methods = Counter()
+    complete = 0
+
+    start = time.perf_counter()
 
     for group_id, image_id, path in images:
         r = crop.generate_candidates(
             path, image_id, cfg, group_id=group_id
         )
 
-        if r["status"] != "ok":
+        status_counts[r["status"]] += 1
+
+        if r["status"] not in ("ok", "partial"):
             failed.append((path, r["errors"]))
             continue
 
@@ -91,16 +102,43 @@ def test_best_original(images):
             and s["returned"] == 1
         )
 
-        if valid:
-            passed += 1
-        else:
+        if not valid:
             failed.append((path, "候选结构异常"))
+            continue
+
+        c = candidates[0]
+        metadata = c["metadata"]
+
+        has_data = (
+            c["subject_coverage"] is not None
+            and c["saliency_retention"] is not None
+            and metadata["subject_box"] is not None
+        )
+
+        if r["status"] == "ok" and not has_data:
+            failed.append((path, "正常结果缺少主体信息"))
+            continue
+
+        if r["status"] == "partial" and not r["errors"]:
+            failed.append((path, "降级结果缺少错误记录"))
+            continue
+
+        passed += 1
+        subject_methods[metadata["subject_method"]] += 1
+
+        if has_data:
+            complete += 1
 
     print("\n===== best_original 测试结果 =====")
     print("测试总数:", len(images))
     print("通过数量:", passed)
     print("失败数量:", len(failed))
     print("通过率:", f"{passed / len(images):.2%}")
+    print("状态统计:", dict(status_counts))
+    print("主体定位方式:", dict(subject_methods))
+    print("主体信息完整数量:", complete)
+    print("主体信息完整率:", f"{complete / len(images):.2%}")
+    print("总耗时:", round(time.perf_counter() - start, 3), "秒")
 
     for item in failed:
         print(item)
@@ -115,7 +153,7 @@ def test_best_overall(images, name):
     for i, (group_id, image_id, path) in enumerate(images, 1):
 
         with tempfile.TemporaryDirectory(
-            prefix="dataset_a_",
+            prefix=f"dataset_{name.lower()}_",
             dir=output_dir
         ) as temp_dir:
 
