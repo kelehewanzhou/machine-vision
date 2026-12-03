@@ -38,13 +38,6 @@ class TestCrop(unittest.TestCase):
         Image.new("RGB", (400, 300), (128, 128, 128)).save(flat_path)
 
         self.flat_path = flat_path.relative_to(ROOT).as_posix()
-        # 仓库未包含 data/test/test.jpg，创建独立的确定性纹理主体图。
-        sample = np.full((300, 400, 3), 128, dtype=np.uint8)
-        sample[90:210, 140:260] = np.random.default_rng(7).integers(
-            0, 256, (120, 120, 3), dtype=np.uint8)
-        sample_path = self.test_dir / "subject.png"
-        Image.fromarray(sample).save(sample_path)
-        self.sample_path = sample_path.relative_to(ROOT).as_posix()
 
     def assert_statistics(self, result):
         s = result["data"]["statistics"]
@@ -62,13 +55,57 @@ class TestCrop(unittest.TestCase):
 
     def test_best_original(self):
         self.cfg["mode"] = "best_original"
+        path = "data/test/test.jpg"
+
+        r = crop.generate_candidates(
+            path, "img01", self.cfg, group_id="g01"
+        )
+
+        self.assertEqual(r["status"], "ok", r["errors"])
+        self.assertEqual(len(r["data"]["candidates"]), 1)
+
+        c = r["data"]["candidates"][0]
+
+        self.assertEqual(c["crop_id"], 0)
+        self.assertTrue(c["is_original"])
+        self.assertEqual(c["crop_path"], path)
+        self.assertEqual(c["box"], [0, 0, 512, 512])
+        self.assertIsNone(c["metadata"]["position"])
+        self.assertIsNotNone(c["metadata"]["subject_box"])
+        self.assertIn(
+            c["metadata"]["subject_method"],
+            ("face", "saliency")
+        )
+        self.assertAlmostEqual(c["subject_coverage"], 1.0)
+        self.assertAlmostEqual(c["saliency_retention"], 1.0)
+
+        self.assertEqual(
+            r["data"]["statistics"],
+            {
+                "proposed": 1,
+                "filtered": 0,
+                "deduplicated": 0,
+                "write_failed": 0,
+                "returned": 1
+            }
+        )
+
+        self.assertFalse((self.test_dir / "crops").exists())
+        self.assert_statistics(r)
+
+    def test_best_original_flat(self):
+        self.cfg["mode"] = "best_original"
 
         r = crop.generate_candidates(
             self.flat_path, "flat01",
             self.cfg, group_id="g01"
         )
 
-        self.assertEqual(r["status"], "ok")
+        self.assertEqual(r["status"], "partial")
+        self.assertIn(
+            "INFERENCE_FAILED",
+            [e["code"] for e in r["errors"]]
+        )
         self.assertEqual(len(r["data"]["candidates"]), 1)
 
         c = r["data"]["candidates"][0]
@@ -76,9 +113,72 @@ class TestCrop(unittest.TestCase):
         self.assertEqual(c["crop_id"], 0)
         self.assertTrue(c["is_original"])
         self.assertEqual(c["crop_path"], self.flat_path)
-        self.assertEqual(c["box"], [0, 0, 400, 300])
-        self.assertIsNone(c["metadata"]["position"])
+        self.assertIsNone(c["subject_coverage"])
+        self.assertIsNone(c["saliency_retention"])
+        self.assertIsNone(c["metadata"]["subject_box"])
         self.assert_statistics(r)
+
+    def test_best_original_saliency_failure(self):
+        self.cfg["mode"] = "best_original"
+
+        with patch(
+            "crop.spectral_residual_saliency",
+            side_effect=cv2.error("模拟显著性计算失败")
+        ):
+            r = crop.generate_candidates(
+                "data/test/test.jpg",
+                "img01", self.cfg, group_id="g01"
+            )
+
+        self.assertEqual(r["status"], "partial")
+        self.assertIn(
+            "INFERENCE_FAILED",
+            [e["code"] for e in r["errors"]]
+        )
+        self.assertEqual(len(r["data"]["candidates"]), 1)
+
+        c = r["data"]["candidates"][0]
+
+        self.assertIsNone(c["saliency_retention"])
+        self.assertAlmostEqual(c["subject_coverage"], 1.0)
+        self.assertIsNotNone(c["metadata"]["subject_box"])
+        self.assertEqual(c["metadata"]["subject_method"], "face")
+        self.assert_statistics(r)
+
+    def test_saliency_none_both_modes(self):
+        for mode in ("best_original", "best_overall"):
+            with self.subTest(mode=mode):
+                self.cfg["mode"] = mode
+
+                with patch(
+                    "crop.spectral_residual_saliency",
+                    return_value=None
+                ):
+                    r = crop.generate_candidates(
+                        "data/test/test.jpg",
+                        f"img_{mode}",
+                        self.cfg,
+                        group_id="g01"
+                    )
+
+                self.assertEqual(r["status"], "partial")
+                self.assertTrue(r["errors"])
+
+                self.assertTrue(any(
+                    e["code"] == "INFERENCE_FAILED"
+                    and e["context"].get("dimension")
+                    == "saliency_retention"
+                    for e in r["errors"]
+                ))
+
+                for c in r["data"]["candidates"]:
+                    self.assertIsNone(c["saliency_retention"])
+                    self.assertIsNotNone(c["subject_coverage"])
+                    self.assertEqual(
+                        c["metadata"]["subject_method"], "face"
+                    )
+
+                self.assert_statistics(r)
 
     def test_flat_image(self):
         r = crop.generate_candidates(
@@ -201,11 +301,13 @@ class TestCrop(unittest.TestCase):
 
     def test_missing_model(self):
         self.cfg["crop"] = {
-            "face_model_path": "models/not_exist.onnx"
+            "backend_options": {
+                "face_model_path": "models/not_exist.onnx"
+            }
         }
 
         r = crop.generate_candidates(
-            self.sample_path,
+            "data/test/test.jpg",
             "img01", self.cfg, group_id="g01"
         )
 
@@ -222,22 +324,54 @@ class TestCrop(unittest.TestCase):
 
         self.assert_statistics(r)
 
+    def test_real_default_config(self):
+        cfg = json.loads(
+            (ROOT / "configs" / "default.json").read_text(
+                encoding="utf-8"
+            )
+        )
+
+        cfg["mode"] = "best_overall"
+        cfg["runtime"]["run_id"] = self.run_id
+
+        r = crop.generate_candidates(
+            "data/test/test.jpg",
+            "img01", cfg, group_id="g01"
+        )
+
+        self.assertEqual(r["status"], "ok", r["errors"])
+        self.assert_statistics(r)
+
+    def test_invalid_backend_options(self):
+        for value in [None, False, 0, [], "", {"unknown": 1}]:
+            with self.subTest(value=value):
+                self.cfg["crop"] = {
+                    "backend_options": value
+                }
+
+                r = crop.generate_candidates(
+                    self.flat_path,
+                    "img01", self.cfg, group_id="g01"
+                )
+
+                self.assertEqual(r["status"], "error")
+                self.assertEqual(
+                    r["errors"][0]["code"], "INVALID_CONFIG"
+                )
+
     def test_write_failure(self):
-        baseline = crop.generate_candidates(self.sample_path, "img01", self.cfg, group_id="g01")
-        expected_failed = len(baseline["data"]["candidates"]) - 1
-        self.assertGreater(expected_failed, 0)
         with patch(
             "crop.os.replace",
             side_effect=OSError("模拟写入失败")
         ):
             r = crop.generate_candidates(
-                self.sample_path,
+                "data/test/test.jpg",
                 "img01", self.cfg, group_id="g01"
             )
 
         self.assertEqual(r["status"], "partial")
         self.assertEqual(r["data"]["statistics"]["returned"], 1)
-        self.assertEqual(r["data"]["statistics"]["write_failed"], expected_failed)
+        self.assertEqual(r["data"]["statistics"]["write_failed"], 5)
 
         self.assertIn(
             "CROP_WRITE_FAILED",
@@ -256,7 +390,7 @@ class TestCrop(unittest.TestCase):
             side_effect=cv2.error("模拟显著性计算失败")
         ):
             r = crop.generate_candidates(
-                self.sample_path,
+                "data/test/test.jpg",
                 "img01", self.cfg, group_id="g01"
             )
 
@@ -296,7 +430,7 @@ class TestCrop(unittest.TestCase):
                     self.assertLessEqual(float(sal.max()), 1)
 
     def test_crop_pixels(self):
-        path = self.sample_path
+        path = "data/test/test.jpg"
 
         r = crop.generate_candidates(
             path, "img01", self.cfg, group_id="g01"
@@ -322,7 +456,7 @@ class TestCrop(unittest.TestCase):
 
     def test_candidate_metadata(self):
         r = crop.generate_candidates(
-            self.sample_path,
+            "data/test/test.jpg",
             "img01", self.cfg, group_id="g01"
         )
 
@@ -394,7 +528,7 @@ class TestCrop(unittest.TestCase):
         self.assertEqual(r["errors"][0]["code"], "INVALID_IMAGE_SIZE")
 
     def test_stable_ids_and_iou(self):
-        run = lambda: crop.generate_candidates(self.sample_path, "img01", self.cfg, group_id="g01")
+        run = lambda: crop.generate_candidates("data/test/test.jpg", "img01", self.cfg, group_id="g01")
         r1, r2 = run(), run()
         key = lambda r: [(c["crop_id"], c["box"]) for c in r["data"]["candidates"]]
         self.assertEqual(key(r1), key(r2))                 # 两次运行编号一致
