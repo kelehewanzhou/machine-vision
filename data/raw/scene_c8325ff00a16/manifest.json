@@ -1,0 +1,105 @@
+{
+  "schema_version": "1.0",
+  "group_id": "scene_c8325ff00a16",
+  "images": [
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_3d5a178657528a14baf7",
+        "image_path": "data/raw/scene_c8325ff00a16/img_3d5a178657528a14baf7.png"
+      },
+      "external_image_id": "01",
+      "filename": "01.png",
+      "width": 207,
+      "height": 368
+    },
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_8a5911bafedde29e60e3",
+        "image_path": "data/raw/scene_c8325ff00a16/img_8a5911bafedde29e60e3.png"
+      },
+      "external_image_id": "02",
+      "filename": "02.png",
+      "width": 221,
+      "height": 296
+    },
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_8d6746827d1c0e306cc7",
+        "image_path": "data/raw/scene_c8325ff00a16/img_8d6746827d1c0e306cc7.png"
+      },
+      "external_image_id": "04",
+      "filename": "04.png",
+      "width": 270,
+      "height": 360
+    },
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_9c52a29fcfc355f7d3a4",
+        "image_path": "data/raw/scene_c8325ff00a16/img_9c52a29fcfc355f7d3a4.png"
+      },
+      "external_image_id": "05",
+      "filename": "05.png",
+      "width": 195,
+      "height": 260
+    },
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_30116418f535d9bfa0db",
+        "image_path": "data/raw/scene_c8325ff00a16/img_30116418f535d9bfa0db.png"
+      },
+      "external_image_id": "06",
+      "filename": "06.png",
+      "width": 284,
+      "height": 213
+    },
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_58407ebe4d6b3298df41",
+        "image_path": "data/raw/scene_c8325ff00a16/img_58407ebe4d6b3298df41.png"
+      },
+      "external_image_id": "07",
+      "filename": "07.png",
+      "width": 228,
+      "height": 171
+    },
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_40533696f9371f9b24fd",
+        "image_path": "data/raw/scene_c8325ff00a16/img_40533696f9371f9b24fd.png"
+      },
+      "external_image_id": "08",
+      "filename": "08.png",
+      "width": 222,
+      "height": 296
+    },
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_eb8305017a623a557d95",
+        "image_path": "data/raw/scene_c8325ff00a16/img_eb8305017a623a557d95.png"
+      },
+      "external_image_id": "10",
+      "filename": "10.png",
+      "width": 183,
+      "height": 244
+    },
+    {
+      "record": {
+        "group_id": "scene_c8325ff00a16",
+        "image_id": "img_203c5ca916ec11eec679",
+        "image_path": "data/raw/scene_c8325ff00a16/img_203c5ca916ec11eec679.jpg"
+      },
+      "external_image_id": "GT",
+      "filename": "GT.jpg",
+      "width": 220,
+      "height": 296
+    }
+  ]
+}

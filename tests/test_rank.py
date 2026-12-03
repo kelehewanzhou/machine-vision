@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from src.contracts import DIMENSIONS, candidate_ref
-from src.rank import build_comparison_plan, calculate_total_score, rank_scene
+from src.rank import build_comparison_plan, calculate_total_score, rank_scene, rank_scene_with_vlm
 
 
 @pytest.fixture
@@ -216,6 +216,27 @@ def test_disabled_vlm_plan(config):
     candidates = [candidate("a"), candidate("b", 79)]
     assert build_comparison_plan("scene", candidates, config)["data"] == []
     assert rank_scene("scene", candidates, config)["status"] == "ok"
+
+
+def test_rank_scene_with_vlm_runs_frozen_plan_in_order(config, monkeypatch):
+    from src import vlm_eval
+
+    candidates = [candidate(name, score) for name, score in (("a", 80), ("b", 79), ("c", 78))]
+    calls = []
+
+    def compare(a, b, prompt, received_config):
+        calls.append((a["image_id"], b["image_id"], prompt, received_config is config))
+        return comparison(a, b)
+
+    monkeypatch.setattr(vlm_eval, "compare_images", compare)
+    result = rank_scene_with_vlm("scene", candidates, config)
+
+    assert [(a, b) for a, b, _, _ in calls] == [("a", "b"), ("b", "c")]
+    assert all(prompt == vlm_eval.DEFAULT_PAIR_PROMPT and same_config
+               for _, _, prompt, same_config in calls)
+    assert result["data"]["comparisons"] == [comparison(candidates[0], candidates[1]),
+                                               comparison(candidates[1], candidates[2])]
+    assert ids(result) == ["c", "a", "b"]
 
 
 def test_single_image_partial_and_empty_error(config):

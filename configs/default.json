@@ -19,8 +19,8 @@
       "aesthetic": 0.20,
       "composition": 0.20
     },
-    "normalization_id": "pending",
-    "scoring_profile_id": "pending",
+    "normalization_id": "score_norm_v1",
+    "scoring_profile_id": "score_profile_v1",
     "aesthetic_enabled": false,
     "model_id": null,
     "backend_options": {}

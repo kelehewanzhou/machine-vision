@@ -103,6 +103,16 @@ class CropConfig:
             return tuple(float(x) for x in v)
 
         # 键名 → 处理方式（键名等组长的 default.json 定了再对齐）
+        backend = d.get("backend_options", {})
+        if not isinstance(backend, dict):
+            raise ValueError("crop.backend_options 必须为字典")
+        private_keys = {"subject_coverage_min", "saliency_retention_min",
+                        "face_model_path", "face_score_threshold", "face_max_side"}
+        if set(backend) - private_keys:
+            raise ValueError("crop.backend_options 含未知键")
+        if set(backend) & (set(d) - {"backend_options"}):
+            raise ValueError("crop 私有配置重复")
+        d = {**{k: v for k, v in d.items() if k != "backend_options"}, **backend}
         known = {"aspect_ratios", "scales", "positions", "iou_threshold",
                  "subject_coverage_min", "saliency_retention_min",
                  "face_model_path", "face_score_threshold", "face_max_side"}
@@ -420,7 +430,8 @@ def detect_faces(
     if det is None:
         try:
             det = cv2.FaceDetectorYN.create(
-                path, "", (dw, dh),
+                "onnx", np.frombuffer(Path(path).read_bytes(), dtype=np.uint8),
+                np.empty(0, dtype=np.uint8), (dw, dh),
                 cfg.face_score_threshold, 0.3, 5000
             )
 
@@ -537,42 +548,6 @@ def process_image(
     if mode not in ("best_original", "best_overall"):
         raise ValueError("不支持的运行模式")
 
-    if mode == "best_original":
-        original = {
-            "id": 0,
-            "box": [0, 0, w, h],
-            "scale": 1.0,
-            "aspect": "original",
-            "position": None,
-            "keep_ratio": None,
-            "coverage": None
-        }
-
-        details = {
-            "image_size": (w, h),
-            "saliency": None,
-            "faces": [],
-            "subject_box": None,
-            "subject_method": "none",
-            "generated": [original],
-            "filtered": [original],
-            "final": [original],
-            "counts": {
-                "generated": 1,
-                "after_constraints": 1,
-                "after_iou": 1
-            },
-            "statistics": {
-                "proposed": 1,
-                "filtered": 0,
-                "deduplicated": 0,
-                "write_failed": 0,
-                "returned": 1
-            }
-        }
-
-        return [original], details
-
     saliency_error = None
 
     try:
@@ -608,7 +583,12 @@ def process_image(
         subject = saliency_subject_box(sal, cfg)
         method = "saliency" if subject is not None else "none"
 
-    generated = generate_boxes(w, h, cfg)
+    # 原图模式仍计算主体和显著性，供构图评分使用，但不生成或写出裁剪。
+    if mode == "best_original":
+        generated = [{"id": 0, "box": (0, 0, w, h), "scale": 1.0,
+                      "aspect": "original", "position": None}]
+    else:
+        generated = generate_boxes(w, h, cfg)
 
     for c in generated:
         c["keep_ratio"] = keep_ratio(integral, c["box"])
@@ -630,7 +610,7 @@ def process_image(
         ]
 
     final = nms_dedup(filtered, cfg.iou_threshold)
-    proposed = (
+    proposed = 1 if mode == "best_original" else (
         1 + len(cfg.aspects)
         * len(cfg.scales)
         * len(cfg.positions) ** 2

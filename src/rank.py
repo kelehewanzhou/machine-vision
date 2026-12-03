@@ -22,7 +22,8 @@ from .contracts import (
     validate_scored_candidate, validate_weights,
 )
 
-__all__ = ["rank_scene", "build_comparison_plan", "calculate_total_score"]
+__all__ = ["rank_scene", "rank_scene_with_vlm", "build_comparison_plan",
+           "calculate_total_score"]
 
 
 def _error(code, message, context=None, module="rank"):
@@ -146,6 +147,36 @@ def build_comparison_plan(group_id: str, scored_candidates: list[dict], config: 
         return _result(_comparison_plan(representatives, config), "已生成冻结的 Top-K 相邻比较计划", errors)
     except ContractError as exc:
         return _invalid(exc)
+
+
+def rank_scene_with_vlm(
+    group_id: str, scored_candidates: list[dict], config: dict, *, prompt: str | None = None,
+) -> dict:
+    """Run the frozen Top-K VLM comparisons, then return the final ranking.
+
+    Cropping and scoring stay upstream. This orchestration helper only connects
+    the scored candidates to ``vlm_eval.compare_images`` and passes every full
+    ComparisonResult to ``rank_scene`` for validation and preference reranking.
+    """
+    plan_result = build_comparison_plan(group_id, scored_candidates, config)
+    if plan_result["data"] is None:
+        return plan_result
+
+    requests = plan_result["data"]
+    candidates_by_key = {candidate_key(c): c for c in scored_candidates
+                         if type(c) is dict and {"group_id", "image_id", "crop_id"} <= c.keys()}
+    comparisons = []
+    if requests:
+        # Import lazily so callers of the pure ranking API need no VLM runtime.
+        from . import vlm_eval
+
+        pair_prompt = vlm_eval.DEFAULT_PAIR_PROMPT if prompt is None else prompt
+        for request in requests:
+            image_a = candidates_by_key[candidate_key(request["image_a"])]
+            image_b = candidates_by_key[candidate_key(request["image_b"])]
+            comparisons.append(vlm_eval.compare_images(image_a, image_b, pair_prompt, config))
+
+    return rank_scene(group_id, scored_candidates, config, vlm_results=comparisons)
 
 
 def _pair(request):

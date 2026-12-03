@@ -1,4 +1,5 @@
 import csv
+__test__ = False  # 本文件为命令行数据集基准脚本，images/name 不是 pytest fixture。
 import time
 import tempfile
 import argparse

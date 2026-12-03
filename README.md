@@ -1,3 +1,13 @@
+# 智能选片系统：GUI 与算法集成
+
+已接入正式选片流程：导入照片 → 真实算法评分 → 排名 → 最佳照片及 ID → JSON / CSV / 图片导出。
+
+运行 `python app.py` 或 `python pipeline.py` 启动界面。基础依赖见 `requirements-gui.txt`。
+完整流程实现在 [`src/pipeline.py`](src/pipeline.py)，操作和模型配置见 [GUI 演示说明](docs/GUI演示说明.md)。
+默认不启用 NIMA 和 VLM，缺失维度按有效权重重新计算，可完成无需网络的完整演示。
+
+以下保留原评分模块说明。
+
 # 图像质量评分模块
 
 ## 1. 模块介绍

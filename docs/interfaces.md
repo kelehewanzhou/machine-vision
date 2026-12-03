@@ -1,6 +1,6 @@
 # 智能选片系统接口规范
 
-版本：`1.0`。本文件是后续模块实现与联调的统一契约。所有函数均为待实现接口；本文确定的是规范，不是现有代码的能力说明。与期中接口冲突的部分按第九节迁移。
+版本：`1.0`。本文件是模块实现与联调的统一契约。crop、score、rank、VLM 适配器和 pipeline 已接入 GUI；实际运行与验收说明见 [GUI 演示说明](GUI演示说明.md)。可选模型仍需配置对应运行环境。与期中接口冲突的部分按第九节迁移。
 
 ## 一、通用规则
 
@@ -237,8 +237,8 @@ result.json 保存与最终 pipeline 返回一致的信封。先写候选、比�
 | --- | --- | --- |
 | mode | best_original | 只允许两种已定义模式 |
 | score.weights | 0.25/0.20/0.15/0.20/0.20 | 初始权重，非已验证最优值 |
-| score.normalization_id | pending | 占位；评分实现后必须改为真实校准标识，否则评分返回 INVALID_CONFIG |
-| score.scoring_profile_id | pending | 占位；模块落实后替换并校验，不得实际评分时使用 pending |
+| score.normalization_id | score_norm_v1 | 当前固定归一化规则标识；pending 会被拒绝 |
+| score.scoring_profile_id | score_profile_v1 | 当前评分实现版本；pending 会被拒绝 |
 | rank.top_k | 3，整数>=2 | 实际取 min(K,代表照片数) |
 | rank.score_gap_threshold | 5.0，[0,100] | 严格小于才比较，单位为 total_score 的分 |
 | rank.vlm_confidence_threshold | 0.7，[0,1] | 严格大于才采纳 |

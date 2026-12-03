@@ -2,8 +2,7 @@ import os
 import time
 import cv2
 import numpy as np
-import torch
-import pyiqa
+from PIL import Image, ImageOps
 from pathlib import Path
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent
@@ -16,7 +15,7 @@ WEIGHTS = {
     "composition": 0.20
 }
 NIMA_MODEL = "nima"
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+DEVICE = None
 NORMALIZATION_ID = "score_norm_v1"
 SCORING_PROFILE_ID = "score_profile_v1"
 nima_model = None
@@ -37,8 +36,11 @@ def make_error(code, message, context=None, retryable=False):
         "context": context or {}
     }
 def load_nima_model():
-    global nima_model
+    global nima_model, DEVICE
     if nima_model is None:
+        import torch
+        import pyiqa
+        DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
         nima_model = pyiqa.create_metric(
             NIMA_MODEL,
             device=DEVICE
@@ -96,9 +98,14 @@ def calculate_color(image):
     return mean_saturation, float(color_score)
 def calculate_aesthetic(image_path):
     try:
+        import torch
         model = load_nima_model()
+        # 与 crop / GUI 使用相同的 EXIF 校正、透明白底和 RGB 输入。
+        rgb = read_rgb(image_path)
+        tensor = torch.from_numpy(np.asarray(rgb).copy()).permute(2, 0, 1).unsqueeze(0)
+        tensor = tensor.to(DEVICE or "cpu", dtype=torch.float32) / 255.0
         with torch.no_grad():
-            output = model(str(image_path))
+            output = model(tensor)
         nima_raw = float(output.item())
         if not np.isfinite(nima_raw):
             raise ValueError("NIMA输出不是有效数值")
@@ -112,6 +119,19 @@ def calculate_aesthetic(image_path):
     except Exception as e:
         print(f"NIMA评价失败：{image_path}，原因：{e}")
         return None, None
+
+
+def read_rgb(image_path, max_pixels=40_000_000):
+    with Image.open(image_path) as source:
+        if source.format not in {"JPEG", "PNG"}:
+            raise ValueError("仅支持 JPEG / PNG")
+        if source.width * source.height > max_pixels:
+            raise ValueError("图片超过像素上限")
+        oriented = ImageOps.exif_transpose(source)
+        if "A" in oriented.getbands() or "transparency" in oriented.info:
+            rgba = oriented.convert("RGBA")
+            return Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("RGB")
+        return oriented.convert("RGB")
 
 def calculate_composition(
     subject_coverage=None,
@@ -319,11 +339,10 @@ def score_candidate(candidate, config):
                 suffix
             )]
         )
-    image = cv2.imdecode(
-        np.fromfile(str(image_path), dtype=np.uint8),
-        cv2.IMREAD_COLOR
-    )
-    if image is None:
+    try:
+        rgb = read_rgb(image_path, config.get("image", {}).get("max_image_pixels", 40_000_000))
+        image = cv2.cvtColor(np.asarray(rgb), cv2.COLOR_RGB2BGR)
+    except (OSError, ValueError, Image.DecompressionBombError):
         return make_result(
             "error",
             "图像解码失败",
@@ -358,6 +377,7 @@ def score_candidate(candidate, config):
         "composition": None
     }
     errors = []
+    raw_details = {}
     def run_metric(name, function):
         try:
             raw, score = function()
@@ -366,7 +386,19 @@ def score_candidate(candidate, config):
                 if not np.isfinite(score) or not 0 <= score <= 100:
                     raise ValueError("指标得分超出有效范围")
                 scores[name] = score
+                # 公共契约要求 raw_scores 为数值；复合诊断信息移入 metadata。
+                if isinstance(raw, dict):
+                    raw_details[name] = raw
+                    raw = (raw["mean_brightness"] if name == "exposure" else
+                           float(np.mean([v for v in (raw["subject_coverage"],
+                                                     raw["saliency_retention"]) if v is not None]) * 100))
                 raw_scores[name] = raw
+            else:
+                errors.append(make_error(
+                    "MODEL_UNAVAILABLE" if name == "aesthetic" else "INFERENCE_FAILED",
+                    f"{name}维度不可用，已重分配有效权重",
+                    {"group_id": candidate["group_id"], "image_id": candidate["image_id"],
+                     "crop_id": candidate["crop_id"], "dimension": name}))
         except Exception as e:
             errors.append(make_error(
                 "INFERENCE_FAILED",
@@ -390,10 +422,12 @@ def score_candidate(candidate, config):
         "color",
         lambda: calculate_color(image)
     )
-    run_metric(
-        "aesthetic",
-        lambda: calculate_aesthetic(image_path)
-    )
+    if score_config.get("aesthetic_enabled", True):
+        run_metric("aesthetic", lambda: calculate_aesthetic(image_path))
+    else:
+        errors.append(make_error("MODEL_UNAVAILABLE", "NIMA 美学评分未启用，已重分配有效权重",
+                                 {"group_id": candidate["group_id"], "image_id": candidate["image_id"],
+                                  "crop_id": candidate["crop_id"], "dimension": "aesthetic"}))
     # ========== 升级：传入裁剪框box、主体框subject_box，用于失衡扣分 ==========
     def composition_wrapper():
         crop_box = candidate.get("box")
@@ -447,7 +481,8 @@ def score_candidate(candidate, config):
         "score_status": "ok" if complete else "partial",
         "normalization_id": normalization_id,
         "scoring_profile_id": scoring_profile_id,
-        "infer_time_s": elapsed_time
+        "metadata": {**candidate.get("metadata", {}), "infer_time_s": elapsed_time,
+                     "raw_details": raw_details}
     })
     return make_result(
         "ok" if complete else "partial",

@@ -20,14 +20,16 @@ class PipelineBackend:
             module = importlib.import_module("src.pipeline")
         except ModuleNotFoundError as exc:
             if exc.name == "src.pipeline":
-                raise RuntimeError("正式算法尚未接入：请成员完成 src/pipeline.py 的 select_scene，"
-                                   "当前可切换“演示数据”完成界面演示。") from exc
+                raise RuntimeError("未找到 src/pipeline.py，请检查交付文件是否完整。") from exc
             raise RuntimeError(f"正式算法缺少依赖：{exc.name}，请检查算法运行环境。") from exc
         select_scene = getattr(module, "select_scene", None)
         if not callable(select_scene):
             raise RuntimeError("src.pipeline 中未找到可调用的 select_scene")
-        progress(0, 0, "正式算法运行中（当前接口未提供细粒度进度）…")
-        return select_scene(group_id, deepcopy(images), deepcopy(config), run_id=run_id)
+        try:
+            return select_scene(group_id, deepcopy(images), deepcopy(config), run_id=run_id,
+                                progress=progress, cancel=cancel)
+        except module.PipelineCancelled as exc:
+            raise Cancelled(str(exc)) from exc
 
 
 class DemoBackend:

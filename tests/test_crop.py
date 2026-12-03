@@ -38,6 +38,13 @@ class TestCrop(unittest.TestCase):
         Image.new("RGB", (400, 300), (128, 128, 128)).save(flat_path)
 
         self.flat_path = flat_path.relative_to(ROOT).as_posix()
+        # 仓库未包含 data/test/test.jpg，创建独立的确定性纹理主体图。
+        sample = np.full((300, 400, 3), 128, dtype=np.uint8)
+        sample[90:210, 140:260] = np.random.default_rng(7).integers(
+            0, 256, (120, 120, 3), dtype=np.uint8)
+        sample_path = self.test_dir / "subject.png"
+        Image.fromarray(sample).save(sample_path)
+        self.sample_path = sample_path.relative_to(ROOT).as_posix()
 
     def assert_statistics(self, result):
         s = result["data"]["statistics"]
@@ -198,7 +205,7 @@ class TestCrop(unittest.TestCase):
         }
 
         r = crop.generate_candidates(
-            "data/test/test.jpg",
+            self.sample_path,
             "img01", self.cfg, group_id="g01"
         )
 
@@ -216,18 +223,21 @@ class TestCrop(unittest.TestCase):
         self.assert_statistics(r)
 
     def test_write_failure(self):
+        baseline = crop.generate_candidates(self.sample_path, "img01", self.cfg, group_id="g01")
+        expected_failed = len(baseline["data"]["candidates"]) - 1
+        self.assertGreater(expected_failed, 0)
         with patch(
             "crop.os.replace",
             side_effect=OSError("模拟写入失败")
         ):
             r = crop.generate_candidates(
-                "data/test/test.jpg",
+                self.sample_path,
                 "img01", self.cfg, group_id="g01"
             )
 
         self.assertEqual(r["status"], "partial")
         self.assertEqual(r["data"]["statistics"]["returned"], 1)
-        self.assertEqual(r["data"]["statistics"]["write_failed"], 5)
+        self.assertEqual(r["data"]["statistics"]["write_failed"], expected_failed)
 
         self.assertIn(
             "CROP_WRITE_FAILED",
@@ -246,7 +256,7 @@ class TestCrop(unittest.TestCase):
             side_effect=cv2.error("模拟显著性计算失败")
         ):
             r = crop.generate_candidates(
-                "data/test/test.jpg",
+                self.sample_path,
                 "img01", self.cfg, group_id="g01"
             )
 
@@ -286,7 +296,7 @@ class TestCrop(unittest.TestCase):
                     self.assertLessEqual(float(sal.max()), 1)
 
     def test_crop_pixels(self):
-        path = "data/test/test.jpg"
+        path = self.sample_path
 
         r = crop.generate_candidates(
             path, "img01", self.cfg, group_id="g01"
@@ -312,7 +322,7 @@ class TestCrop(unittest.TestCase):
 
     def test_candidate_metadata(self):
         r = crop.generate_candidates(
-            "data/test/test.jpg",
+            self.sample_path,
             "img01", self.cfg, group_id="g01"
         )
 
@@ -384,7 +394,7 @@ class TestCrop(unittest.TestCase):
         self.assertEqual(r["errors"][0]["code"], "INVALID_IMAGE_SIZE")
 
     def test_stable_ids_and_iou(self):
-        run = lambda: crop.generate_candidates("data/test/test.jpg", "img01", self.cfg, group_id="g01")
+        run = lambda: crop.generate_candidates(self.sample_path, "img01", self.cfg, group_id="g01")
         r1, r2 = run(), run()
         key = lambda r: [(c["crop_id"], c["box"]) for c in r["data"]["candidates"]]
         self.assertEqual(key(r1), key(r2))                 # 两次运行编号一致

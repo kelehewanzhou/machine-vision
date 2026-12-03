@@ -1,0 +1,83 @@
+{
+  "schema_version": "1.0",
+  "group_id": "scene_38fc2ea15351",
+  "images": [
+    {
+      "record": {
+        "group_id": "scene_38fc2ea15351",
+        "image_id": "img_8c802189fd8487ab7be2",
+        "image_path": "data/raw/scene_38fc2ea15351/img_8c802189fd8487ab7be2.png"
+      },
+      "external_image_id": "02",
+      "filename": "02.png",
+      "width": 280,
+      "height": 210
+    },
+    {
+      "record": {
+        "group_id": "scene_38fc2ea15351",
+        "image_id": "img_f5950dfdc0b44b04beff",
+        "image_path": "data/raw/scene_38fc2ea15351/img_f5950dfdc0b44b04beff.png"
+      },
+      "external_image_id": "04",
+      "filename": "04.png",
+      "width": 198,
+      "height": 352
+    },
+    {
+      "record": {
+        "group_id": "scene_38fc2ea15351",
+        "image_id": "img_f3439f3009f8bfc438bf",
+        "image_path": "data/raw/scene_38fc2ea15351/img_f3439f3009f8bfc438bf.png"
+      },
+      "external_image_id": "06",
+      "filename": "06.png",
+      "width": 258,
+      "height": 344
+    },
+    {
+      "record": {
+        "group_id": "scene_38fc2ea15351",
+        "image_id": "img_fdf295c00046d32417ad",
+        "image_path": "data/raw/scene_38fc2ea15351/img_fdf295c00046d32417ad.png"
+      },
+      "external_image_id": "07",
+      "filename": "07.png",
+      "width": 260,
+      "height": 260
+    },
+    {
+      "record": {
+        "group_id": "scene_38fc2ea15351",
+        "image_id": "img_9262f55195bad875bfbd",
+        "image_path": "data/raw/scene_38fc2ea15351/img_9262f55195bad875bfbd.png"
+      },
+      "external_image_id": "08",
+      "filename": "08.png",
+      "width": 209,
+      "height": 313
+    },
+    {
+      "record": {
+        "group_id": "scene_38fc2ea15351",
+        "image_id": "img_ec22f87ee3ca7ed521df",
+        "image_path": "data/raw/scene_38fc2ea15351/img_ec22f87ee3ca7ed521df.png"
+      },
+      "external_image_id": "10",
+      "filename": "10.png",
+      "width": 171,
+      "height": 304
+    },
+    {
+      "record": {
+        "group_id": "scene_38fc2ea15351",
+        "image_id": "img_cde5c99de0098208a1fe",
+        "image_path": "data/raw/scene_38fc2ea15351/img_cde5c99de0098208a1fe.jpg"
+      },
+      "external_image_id": "GT",
+      "filename": "GT.jpg",
+      "width": 208,
+      "height": 312
+    }
+  ]
+}

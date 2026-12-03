@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "group_id": "scene_61c943ae536d",
+  "images": [
+    {
+      "record": {
+        "group_id": "scene_61c943ae536d",
+        "image_id": "img_22a3a77ee470d6814f6c",
+        "image_path": "data/raw/scene_61c943ae536d/img_22a3a77ee470d6814f6c.png"
+      },
+      "external_image_id": "04",
+      "filename": "04.png",
+      "width": 367,
+      "height": 275
+    },
+    {
+      "record": {
+        "group_id": "scene_61c943ae536d",
+        "image_id": "img_c9738add145d07ee18fa",
+        "image_path": "data/raw/scene_61c943ae536d/img_c9738add145d07ee18fa.jpg"
+      },
+      "external_image_id": "GT",
+      "filename": "GT.jpg",
+      "width": 294,
+      "height": 220
+    }
+  ]
+}

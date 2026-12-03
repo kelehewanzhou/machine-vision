@@ -7,6 +7,7 @@ from datetime import datetime
 import json
 from pathlib import Path
 import queue
+import sys
 import threading
 import traceback
 import tkinter as tk
@@ -25,7 +26,7 @@ from .support import (Cancelled, DIMENSIONS, EXTENSIONS, LABELS, PROJECT_ROOT,
 class PhotoSelectionApp:
     def __init__(self, root):
         self.root = root
-        self.root.title("智能选片系统 · GUI 演示与模块集成")
+        self.root.title("智能选片系统 · 算法评分与排名")
         width = min(1440, root.winfo_screenwidth() - 70)
         height = min(940, root.winfo_screenheight() - 80)
         root.geometry(f"{width}x{height}")
@@ -46,10 +47,11 @@ class PhotoSelectionApp:
         self.controls = []
         self.score_rows = {}
         self.default_config = json.loads((PROJECT_ROOT / "configs/default.json").read_text(encoding="utf-8"))
-        self.backend_var = tk.StringVar(value="演示数据（模拟评分）")
+        self.backend_var = tk.StringVar(value="正式算法（真实评分）")
         self.mode_var = tk.StringVar(value=self.default_config["mode"])
         self.topk_var = tk.StringVar(value=str(self.default_config["rank"]["top_k"]))
         self.vlm_var = tk.BooleanVar(value=self.default_config["vlm"]["enabled"])
+        self.aesthetic_var = tk.BooleanVar(value=self.default_config["score"]["aesthetic_enabled"])
         self.weight_vars = {dimension: tk.StringVar(value=str(self.default_config["score"]["weights"][dimension]))
                             for dimension in DIMENSIONS}
         self.show_crop_var = tk.BooleanVar(value=True)
@@ -61,9 +63,11 @@ class PhotoSelectionApp:
         self.preview_var = tk.StringVar(value="图片预览")
         self._style()
         self._build()
-        for variable in (self.backend_var, self.mode_var, self.topk_var, self.vlm_var, *self.weight_vars.values()):
+        for variable in (self.backend_var, self.mode_var, self.topk_var, self.vlm_var,
+                         self.aesthetic_var, *self.weight_vars.values()):
             variable.trace_add("write", self._parameters_changed)
         self._backend_notice()
+        self._log(f"Python 环境：{sys.executable}（{sys.version.split()[0]}）")
         root.protocol("WM_DELETE_WINDOW", self._close)
         root.after(80, self._poll)
 
@@ -142,7 +146,7 @@ class PhotoSelectionApp:
         params.grid(row=1, column=0, sticky="ew", padx=(0, 8))
         params.columnconfigure(1, weight=1)
         ttk.Label(params, text="运行后端").grid(row=0, column=0, sticky="w", pady=2)
-        self._combo(params, self.backend_var, ("演示数据（模拟评分）", "正式算法（待接入）")).grid(
+        self._combo(params, self.backend_var, ("正式算法（真实评分）", "演示数据（模拟评分）")).grid(
             row=0, column=1, sticky="ew", padx=(8, 0))
         ttk.Label(params, text="选片模式").grid(row=1, column=0, sticky="w", pady=2)
         self._combo(params, self.mode_var, ("best_original", "best_overall")).grid(
@@ -151,8 +155,13 @@ class PhotoSelectionApp:
         spin = ttk.Spinbox(params, from_=2, to=10000, textvariable=self.topk_var, width=8)
         spin.grid(row=2, column=1, sticky="w", padx=8)
         self.controls.append((spin, "normal"))
-        check = ttk.Checkbutton(params, text="启用 VLM（需后续配置模型）", variable=self.vlm_var)
-        check.grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
+        models = ttk.Frame(params)
+        models.grid(row=3, column=0, columnspan=2, sticky="w", pady=2)
+        check = ttk.Checkbutton(models, text="VLM 复核", variable=self.vlm_var)
+        check.pack(side="left")
+        self.controls.append((check, "normal"))
+        check = ttk.Checkbutton(models, text="NIMA 美学", variable=self.aesthetic_var)
+        check.pack(side="left", padx=8)
         self.controls.append((check, "normal"))
         ttk.Label(params, text="五维权重（总和必须为 1）").grid(row=4, column=0, columnspan=2, sticky="w", pady=(4, 2))
         weights = ttk.Frame(params)
@@ -213,7 +222,8 @@ class PhotoSelectionApp:
         self.cancel_button.pack(side="left", padx=6)
         ttk.Label(actions, text="6  导出结果").pack(side="left", padx=(18, 8))
         self.export_buttons = []
-        for name, kind in (("导出 JSON", "json"), ("导出 CSV", "csv"), ("保存最佳框图", "png")):
+        for name, kind in (("导出 JSON", "json"), ("导出 CSV", "csv"),
+                           ("保存最佳照片", "best"), ("保存最佳框图", "png")):
             button = ttk.Button(actions, text=name, state="disabled", command=lambda k=kind: self._export(k))
             button.pack(side="left", padx=3)
             self.export_buttons.append(button)
@@ -248,7 +258,7 @@ class PhotoSelectionApp:
         if self.backend_var.get().startswith("演示"):
             text = "演示模式：评分和中央裁剪框均为模拟数据；未调用真实算法或 VLM。"
         else:
-            text = "正式算法模式：调用 src.pipeline.select_scene；成员模块及模型配置完成后可联调。"
+            text = "正式算法：主体检测 / 候选取景 → 实际评分 → 照片排名。NIMA 默认关闭，缺失维度显示 — 并重分配权重。"
         self.notice.configure(text=text)
 
     def _parameters_changed(self, *_):
@@ -486,6 +496,12 @@ class PhotoSelectionApp:
         config["rank"]["top_k"] = topk
         config["score"]["weights"] = weights
         config["vlm"]["enabled"] = self.vlm_var.get()
+        config["score"]["aesthetic_enabled"] = self.aesthetic_var.get()
+        if self.aesthetic_var.get():
+            config["score"]["model_id"] = "nima"
+        if self.vlm_var.get() and not self.backend_var.get().startswith("演示"):
+            if not config["vlm"].get("model_id"):
+                raise ValueError("VLM 未配置：请先在 configs/default.json 填写真实 model_id，设置 PHOTO_VLM_ENDPOINT 和服务密钥；关闭 VLM 可直接完成选片。")
         return config
 
     def _run(self):
@@ -521,7 +537,7 @@ class PhotoSelectionApp:
             write_json(PROJECT_ROOT / "outputs" / run_id / "gui_report.json", report)
             return {"result": result, "report": report}
 
-        self._start_task("run", work, cancellable=is_demo)
+        self._start_task("run", work, cancellable=True)
 
     def _finish_run(self, payload):
         result = payload["result"]
@@ -615,10 +631,12 @@ class PhotoSelectionApp:
         if self.busy or self.report is None:
             return
         run_id = self.result["data"]["run_id"]
+        extension = "png" if kind == "best" else kind
         path = filedialog.asksaveasfilename(parent=self.root, title="导出选片结果",
                                            initialdir=str(PROJECT_ROOT / "outputs" / run_id),
-                                           initialfile=f"{run_id}.{kind}", defaultextension=f".{kind}",
-                                           filetypes=[(kind.upper(), f"*.{kind}")])
+                                           initialfile=f"{run_id}{'_best' if kind == 'best' else ''}.{extension}",
+                                           defaultextension=f".{extension}",
+                                           filetypes=[(extension.upper(), f"*.{extension}")])
         if not path:
             return
         report = deepcopy(self.report)
@@ -633,7 +651,10 @@ class PhotoSelectionApp:
                 selected = next(c for c in scene["candidates"]
                                 if c["image_id"] == scene["selected_image_id"]
                                 and c["crop_id"] == scene["selected_crop_id"])
-                annotated_image(selected, report["is_demo"]).save(path, format="PNG")
+                if kind == "best":
+                    load_rgb(project_path(selected["crop_path"])).save(path, format="PNG")
+                else:
+                    annotated_image(selected, report["is_demo"]).save(path, format="PNG")
             return path
 
         self.status_var.set("正在导出…")
@@ -648,7 +669,7 @@ class PhotoSelectionApp:
         if self.busy:
             self.closing = True
             self.cancel.set()
-            self.status_var.set("正在等待当前任务结束后关闭；正式算法需等待接口返回。")
+            self.status_var.set("正在等待当前算法调用结束，取消任务后关闭…")
         else:
             self.root.destroy()
 

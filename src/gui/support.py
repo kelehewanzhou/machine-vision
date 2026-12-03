@@ -1,4 +1,4 @@
-"""GUI 文件处理和展示校验；正式业务校验仍由未来的 contracts/pipeline 负责。"""
+"""GUI 文件处理和展示校验；业务契约由 contracts/pipeline 校验。"""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ EXTENSIONS = {".jpg", ".jpeg", ".png"}
 
 
 class Cancelled(Exception):
-    """仅用于 GUI 演示和导入任务的协作取消。"""
+    """用于 GUI 导入和算法任务的协作取消。"""
 
 
 def project_path(relative, root=None):

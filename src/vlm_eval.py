@@ -2,9 +2,16 @@ from __future__ import annotations
 
 import json
 import math
+import base64
+import io
+import os
+import socket
 import time
 from pathlib import Path
 from typing import Any
+from urllib import error, request
+
+from PIL import Image, ImageOps
 
 from .contracts import (
     SCHEMA_VERSION,
@@ -62,20 +69,75 @@ class InferenceFailed(RuntimeError):
 
 def _invoke_model(image_a_path: Path, image_b_path: Path,
                   system_prompt: str, user_prompt: str, config: dict) -> str | dict:
-    """【留给组长/后端负责人接入】真实模型调用的唯一替换点。
+    """通过环境变量配置的 Chat Completions 兼容视觉服务发送真实图像。
 
     两张图片路径均为通过校验的本地绝对路径；调用时要真正发送两张图片给视觉模型。
     返回值应为模型原样返回的 JSON 字符串，或具有三个键的字典：
       {'preferred': 'a'|'b'|'tie', 'confidence': 0.0~1.0, 'reason': '文字'}
 
-    建议只在本函数中接入在线 API 或本地 VLM；从 config['vlm'] 读取 model_id、
-    timeout_seconds、backend_options；不得把秘钥写进代码/仓库。
+    从 config['vlm'] 读取 model_id、timeout_seconds、backend_options；
+    服务完整 URL 和密钥默认取 PHOTO_VLM_ENDPOINT / PHOTO_VLM_API_KEY。
+    backend_options 可通过 endpoint_env / api_key_env 指定其他环境变量名。
     发生超时/限流/暂时不可用时分别抛 ModelTimeout / RateLimited /
     ServiceUnavailable；权重或客户端不可用时抛 ModelUnavailable。
 
     注意：纯语言模型不能看到本地路径本身，后端必须真正传输图片内容。
     """
-    raise ModelUnavailable("尚未接入真实视觉模型；请由负责接入的同学实现 _invoke_model")
+    options = config["vlm"].get("backend_options", {})
+    endpoint = os.environ.get(options.get("endpoint_env", "PHOTO_VLM_ENDPOINT"), "")
+    api_key = os.environ.get(options.get("api_key_env", "PHOTO_VLM_API_KEY"), "")
+    if not endpoint:
+        raise ModelUnavailable("未配置视觉服务：请设置 PHOTO_VLM_ENDPOINT（Chat Completions 兼容接口完整 URL）")
+    if not endpoint.startswith(("https://", "http://")):
+        raise ModelUnavailable("视觉服务 URL 须使用 http:// 或 https://")
+
+    def image_url(path):
+        with Image.open(path) as source:
+            oriented = ImageOps.exif_transpose(source)
+            if "A" in oriented.getbands() or "transparency" in oriented.info:
+                rgba = oriented.convert("RGBA")
+                rgb = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("RGB")
+            else:
+                rgb = oriented.convert("RGB")
+            rgb.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
+            buffer = io.BytesIO()
+            rgb.save(buffer, format="JPEG", quality=90)
+        return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+    payload = {"model": config["vlm"]["model_id"], "messages": [
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": [
+            {"type": "text", "text": user_prompt + "\n第一张是照片A，第二张是照片B。"},
+            {"type": "image_url", "image_url": {"url": image_url(image_a_path)}},
+            {"type": "image_url", "image_url": {"url": image_url(image_b_path)}}]}]}
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    req = request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    try:
+        with request.urlopen(req, timeout=config["vlm"].get("timeout_seconds", 30)) as response:
+            body = response.read(2_000_001)
+        if len(body) > 2_000_000:
+            raise ValueError("视觉服务响应过大")
+        data = json.loads(body)
+        return data["choices"][0]["message"]["content"]
+    except error.HTTPError as exc:
+        # 错误正文可能包含请求或授权数据，不写入日志。
+        if exc.code == 429:
+            raise RateLimited("视觉服务限流") from None
+        if exc.code in (408, 504):
+            raise ModelTimeout("视觉服务超时") from None
+        if exc.code >= 500:
+            raise ServiceUnavailable(f"视觉服务 HTTP {exc.code}") from None
+        if exc.code in (401, 403, 404):
+            raise ModelUnavailable(f"视觉服务不可用或未获授权：HTTP {exc.code}") from None
+        raise InferenceFailed(f"视觉服务 HTTP {exc.code}") from None
+    except (socket.timeout, TimeoutError):
+        raise ModelTimeout("视觉服务请求超时") from None
+    except error.URLError:
+        raise ServiceUnavailable("无法连接视觉服务") from None
+    except (KeyError, IndexError, TypeError):
+        raise ValueError("视觉服务响应缺少 choices[0].message.content") from None
 
 
 def _error(code: str, message: str, context: dict | None = None, *,
