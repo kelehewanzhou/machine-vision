@@ -83,7 +83,6 @@ class CropConfig:
 
     @classmethod
     def from_dict(cls, d: Optional[dict]) -> "CropConfig":
-        """读取 config["crop"]；没写的用默认值，非法抛 ValueError。"""
         d = {} if d is None else d
         if not isinstance(d, dict):
             raise ValueError("crop 配置必须为字典")
@@ -91,73 +90,128 @@ class CropConfig:
         cfg = cls()
 
         def is_num(x):
-            return (isinstance(x, (int, float)) and not isinstance(x, bool)
-                    and math.isfinite(x))
+            return (
+                isinstance(x, (int, float))
+                and not isinstance(x, bool)
+                and math.isfinite(x)
+            )
 
         def num_list(key, lo, hi, lo_open):
             v = d[key]
             ok = isinstance(v, list) and v and all(
-                is_num(x) and (lo < x if lo_open else lo <= x) and x <= hi for x in v)
+                is_num(x)
+                and (lo < x if lo_open else lo <= x)
+                and x <= hi for x in v
+            )
             if not ok:
                 raise ValueError(f"crop.{key} 取值非法")
             return tuple(float(x) for x in v)
 
-        # 键名 → 处理方式（键名等组长的 default.json 定了再对齐）
-        backend = d.get("backend_options", {})
-        if not isinstance(backend, dict):
-            raise ValueError("crop.backend_options 必须为字典")
-        private_keys = {"subject_coverage_min", "saliency_retention_min",
-                        "face_model_path", "face_score_threshold", "face_max_side"}
-        if set(backend) - private_keys:
-            raise ValueError("crop.backend_options 含未知键")
-        if set(backend) & (set(d) - {"backend_options"}):
-            raise ValueError("crop 私有配置重复")
-        d = {**{k: v for k, v in d.items() if k != "backend_options"}, **backend}
-        known = {"aspect_ratios", "scales", "positions", "iou_threshold",
-                 "subject_coverage_min", "saliency_retention_min",
-                 "face_model_path", "face_score_threshold", "face_max_side"}
+        known = {
+            "aspect_ratios", "scales", "positions",
+            "iou_threshold", "backend_options"
+        }
+
         unknown = set(d) - known
         if unknown:
-            raise ValueError(f"crop 配置含未知键：{sorted(unknown)}")
+            raise ValueError(
+                f"crop 配置含未知键：{sorted(unknown)}"
+            )
 
         if "aspect_ratios" in d:
             ar = d["aspect_ratios"]
-            if not (isinstance(ar, list) and ar and all(
-                    isinstance(r, list) and len(r) == 2 and
-                    all(type(v) is int and v > 0 for v in r) for r in ar)):
-                raise ValueError("crop.aspect_ratios 每项须为两个正整数")
-            cfg.aspects = {f"{a}:{b}": Fraction(a, b) for a, b in ar}
+            if not (
+                isinstance(ar, list) and ar and all(
+                    isinstance(r, list) and len(r) == 2
+                    and all(type(v) is int and v > 0 for v in r)
+                    for r in ar
+                )
+            ):
+                raise ValueError(
+                    "crop.aspect_ratios 每项须为两个正整数"
+                )
+
+            cfg.aspects = {
+                f"{a}:{b}": Fraction(a, b) for a, b in ar
+            }
+
         if "scales" in d:
-            cfg.scales = num_list("scales", 0, 1, lo_open=True)
+            cfg.scales = num_list(
+                "scales", 0, 1, lo_open=True
+            )
+
         if "positions" in d:
-            cfg.positions = num_list("positions", 0, 1, lo_open=False)
+            cfg.positions = num_list(
+                "positions", 0, 1, lo_open=False
+            )
 
         if "iou_threshold" in d:
             v = d["iou_threshold"]
             if not (is_num(v) and 0 < v <= 1):
-                raise ValueError("crop.iou_threshold 须在 (0,1]")
+                raise ValueError(
+                    "crop.iou_threshold 须在 (0,1]"
+                )
             cfg.iou_threshold = float(v)
 
-        for key, attr in (("subject_coverage_min", "subject_coverage"),
-                            ("saliency_retention_min", "keep_threshold"),
-                            ("face_score_threshold", "face_score_threshold")):
-            if key in d:
-                v = d[key]
+        bo = d.get("backend_options", {})
+
+        if not isinstance(bo, dict):
+            raise ValueError(
+                "crop.backend_options 必须为字典"
+            )
+
+        bo_known = {
+            "subject_coverage_min",
+            "saliency_retention_min",
+            "face_model_path",
+            "face_score_threshold",
+            "face_max_side"
+        }
+
+        unknown = set(bo) - bo_known
+
+        if unknown:
+            raise ValueError(
+                f"crop.backend_options 含未知键：{sorted(unknown)}"
+            )
+
+        for key, attr in (
+            ("subject_coverage_min", "subject_coverage"),
+            ("saliency_retention_min", "keep_threshold"),
+            ("face_score_threshold", "face_score_threshold")
+        ):
+            if key in bo:
+                v = bo[key]
                 if not (is_num(v) and 0 <= v <= 1):
-                    raise ValueError(f"crop.{key} 须在 [0,1]")
+                    raise ValueError(
+                        f"crop.backend_options.{key} 须在 [0,1]"
+                    )
                 setattr(cfg, attr, float(v))
 
-        if "face_model_path" in d:
-            v = d["face_model_path"]
-            if v is not None and not (isinstance(v, str) and v):
-                raise ValueError("crop.face_model_path 须为 null 或非空字符串")
+        if "face_model_path" in bo:
+            v = bo["face_model_path"]
+
+            if v is not None and not (
+                isinstance(v, str) and v
+            ):
+                raise ValueError(
+                    "crop.backend_options.face_model_path "
+                    "须为 null 或非空字符串"
+                )
+
             if v is not None:
-                resolve_project_path(v)      # 非法路径会抛 ValueError
+                resolve_project_path(v)
+
             cfg.face_model_path = v
-        if "face_max_side" in d:
-            v = d["face_max_side"]
+
+        if "face_max_side" in bo:
+            v = bo["face_max_side"]
+
             if not (type(v) is int and v > 0):
-                raise ValueError("crop.face_max_side 须为正整数")
+                raise ValueError(
+                    "crop.backend_options.face_max_side 须为正整数"
+                )
+
             cfg.face_max_side = v
 
         return cfg
@@ -430,8 +484,7 @@ def detect_faces(
     if det is None:
         try:
             det = cv2.FaceDetectorYN.create(
-                "onnx", np.frombuffer(Path(path).read_bytes(), dtype=np.uint8),
-                np.empty(0, dtype=np.uint8), (dw, dh),
+                path, "", (dw, dh),
                 cfg.face_score_threshold, 0.3, 5000
             )
 
@@ -567,6 +620,12 @@ def process_image(
             "message": "显著性计算发生异常，已跳过显著性约束"
         }
 
+    if sal is None and saliency_error is None:
+        saliency_error = {
+            "code": "INFERENCE_FAILED",
+            "message": "未获得有效显著性信息，saliency_retention 记为 null"
+        }
+
     model_error = None
     faces = []
     if model_path is not None:
@@ -583,12 +642,47 @@ def process_image(
         subject = saliency_subject_box(sal, cfg)
         method = "saliency" if subject is not None else "none"
 
-    # 原图模式仍计算主体和显著性，供构图评分使用，但不生成或写出裁剪。
     if mode == "best_original":
-        generated = [{"id": 0, "box": (0, 0, w, h), "scale": 1.0,
-                      "aspect": "original", "position": None}]
-    else:
-        generated = generate_boxes(w, h, cfg)
+        full_box = [0, 0, w, h]
+
+        original = {
+            "id": 0,
+            "box": full_box,
+            "scale": 1.0,
+            "aspect": "original",
+            "position": None,
+            "keep_ratio": keep_ratio(integral, full_box),
+            "coverage": subject_coverage(subject, full_box)
+        }
+
+
+        details = {
+            "image_size": (w, h),
+            "saliency": sal,
+            "faces": faces,
+            "subject_box": subject,
+            "subject_method": method,
+            "generated": [original],
+            "filtered": [original],
+            "final": [original],
+            "model_error": model_error,
+            "saliency_error": saliency_error,
+            "counts": {
+                "generated": 1,
+                "after_constraints": 1,
+                "after_iou": 1
+            },
+            "statistics": {
+                "proposed": 1,
+                "filtered": 0,
+                "deduplicated": 0,
+                "write_failed": 0,
+                "returned": 1
+            }
+        }
+
+        return [original], details
+    generated = generate_boxes(w, h, cfg)
 
     for c in generated:
         c["keep_ratio"] = keep_ratio(integral, c["box"])
@@ -610,7 +704,7 @@ def process_image(
         ]
 
     final = nms_dedup(filtered, cfg.iou_threshold)
-    proposed = 1 if mode == "best_original" else (
+    proposed = (
         1 + len(cfg.aspects)
         * len(cfg.scales)
         * len(cfg.positions) ** 2
@@ -914,10 +1008,14 @@ def generate_candidates(
             model_error["message"],
             context
         ))
-    if mode == "best_overall" and details["subject_box"] is None:
+    if details["subject_box"] is None:
+        msg = (
+            "未定位到主体，按策略仅返回原图"
+            if mode == "best_overall"
+            else "未定位到主体，subject_coverage 记为 null"
+        )
         errors.append(make_error(
-            "INFERENCE_FAILED",
-            "未定位到主体，按策略仅返回原图",
+            "INFERENCE_FAILED", msg,
             {**context, "dimension": "subject_coverage"}
         ))
     
