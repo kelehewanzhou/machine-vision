@@ -6,8 +6,8 @@ import cv2
 import numpy as np
 import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import src.gui.score as score
-import src.gui.crop as crop
+import src.score as score
+import src.crop as crop
 
 OUTPUT_DIR = Path(__file__).resolve().parents[1] / "test_output"
 OUTPUT_DIR.mkdir(exist_ok=True)
