@@ -32,7 +32,7 @@ from .contracts import (
     validate_comparison,
 )
 
-__all__ = ["compare_images", "SYSTEM_PROMPT", "DEFAULT_PAIR_PROMPT"]
+__all__ = ["compare_images", "understand_image", "SYSTEM_PROMPT", "DEFAULT_PAIR_PROMPT", "SINGLE_IMAGE_PROMPT", "DEFAULT_SINGLE_PROMPT"]
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -132,7 +132,6 @@ def _invoke_model(image_a_path: Path, image_b_path: Path,
         ],
         "max_tokens": 350,
         "stream": False,
-        "response_format": {"type": "json_object"},
     }
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     req = urlrequest.Request(
@@ -144,7 +143,22 @@ def _invoke_model(image_a_path: Path, image_b_path: Path,
         with urlrequest.urlopen(req, timeout=vlm["timeout_seconds"]) as resp:
             data = json.loads(resp.read(1024 * 1024).decode("utf-8"))
     except urlerror.HTTPError as exc:
-        # 不输出包含服务器细节或密钥的响应正文。
+        # 仅抽取服务端错误码与简短错误说明，不打印请求、图片或认证头。
+        # 某些模型不支持 response_format=json_object，因此上方不强制传入该选项。
+        provider_code, provider_message = "", ""
+        if exc.code == 400:
+            try:
+                raw_error = json.loads(exc.read(4096).decode("utf-8", errors="replace"))
+                error_info = raw_error.get("error", {}) if isinstance(raw_error, dict) else {}
+                if isinstance(error_info, dict):
+                    provider_code = str(error_info.get("code", ""))[:80]
+                    provider_message = str(error_info.get("message", ""))[:350]
+                # 防止服务端错误文本意外回显密钥。
+                if api_key:
+                    provider_code = provider_code.replace(api_key, "[REDACTED]")
+                    provider_message = provider_message.replace(api_key, "[REDACTED]")
+            except (ValueError, OSError):
+                pass
         if exc.code == 429:
             raise RateLimited("API 已达到免费额度或频率限制（HTTP 429）") from exc
         if exc.code in (401, 402, 403, 404):
@@ -153,6 +167,9 @@ def _invoke_model(image_a_path: Path, image_b_path: Path,
             raise ModelTimeout(f"视觉模型请求超时（HTTP {exc.code}）") from exc
         if 500 <= exc.code <= 599:
             raise ServiceUnavailable(f"视觉模型服务暂时故障（HTTP {exc.code}）") from exc
+        if exc.code == 400:
+            detail = ": ".join(part for part in (provider_code, provider_message) if part)
+            raise InferenceFailed("API 拒绝本次请求（HTTP 400）" + ("：" + detail if detail else "，请检查图片、模型ID及参数")) from exc
         raise InferenceFailed(f"API 拒绝本次请求（HTTP {exc.code}），请检查图片、模型ID及参数") from exc
     except (socket.timeout, TimeoutError) as exc:
         raise ModelTimeout("API 请求超时") from exc
@@ -344,3 +361,164 @@ def compare_images(image_a: dict, image_b: dict, prompt: str, config: dict) -> d
                            errors=[_error("INVALID_MODEL_RESPONSE", str(exc), context)])
 
     raise AssertionError("不应到达的重试循环出口")
+
+
+# -------------------- 成员4补充：单图视觉理解 --------------------
+# 此功能独立于组长的 compare_images / Top-K 排序，不改变现有接口。
+SINGLE_IMAGE_PROMPT = (
+    "请客观描述这张照片的可见内容，并分析其选片价值。只根据画面判断，"
+    "不要根据文件名推断GT或猜测未出现的人物、地点和故事。"
+    "返回且只返回一个合法JSON对象，键必须恰好为："
+    '{"subject":"可见主体描述","composition":"构图分析",'
+    '"lighting_color":"光线和色彩分析","strengths":["优点1"],'
+    '"weaknesses":["不足1"],"suggestion":"改进或保留建议",'
+    '"confidence":0.75}。'
+    "优缺点各0到4条；没有依据时使用空列表，不要编造。"
+    "confidence为本次描述的主观把握程度，范围0到1，不是照片质量分数，"
+    "也不是经过校准的统计概率。请用简洁中文，不要输出Markdown代码块或额外内容。"
+)
+
+
+DEFAULT_SINGLE_PROMPT = "请分析本张照片，严格按预先约定的JSON字段返回结果。"
+
+
+def _invoke_single_model(image_path: Path, system_prompt: str,
+                         user_prompt: str, config: dict) -> str:
+    """通过现有OpenAI兼容的聊天API发送【一张】图；不会传递密钥到日志。"""
+    vlm = config["vlm"]
+    options = vlm.get("backend_options") or {}
+    key_env = options.get("api_key_env", "PHOTO_VLM_API_KEY")
+    endpoint_env = options.get("endpoint_env", "PHOTO_VLM_ENDPOINT")
+    if not isinstance(key_env, str) or not isinstance(endpoint_env, str):
+        raise ModelUnavailable("环境变量配置无效")
+    api_key = os.environ.get(key_env, "").strip()
+    endpoint = os.environ.get(endpoint_env, "").strip()
+    if not api_key or not endpoint:
+        raise ModelUnavailable("没有检测到API Key或API地址，请先配置环境变量")
+    parts = urlsplit(endpoint)
+    if parts.scheme != "https" or not parts.netloc or parts.username or parts.password:
+        raise ModelUnavailable("API地址必须为合法的HTTPS地址")
+
+    payload = {
+        "model": vlm["model_id"],
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": [
+                {"type": "text", "text": user_prompt},
+                {"type": "image_url", "image_url": {"url": _image_as_data_url(image_path)}},
+            ]},
+        ],
+        "max_tokens": 700,
+        "stream": False,
+    }
+    req = urlrequest.Request(
+        endpoint,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers={"Authorization": f"Bearer {api_key}",
+                 "Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with urlrequest.urlopen(req, timeout=vlm["timeout_seconds"]) as response:
+            data = json.loads(response.read(1024 * 1024).decode("utf-8"))
+    except urlerror.HTTPError as exc:
+        if exc.code == 429:
+            raise RateLimited("API调用频率或额度限制（HTTP 429）") from exc
+        if exc.code in (401, 402, 403, 404):
+            raise ModelUnavailable(f"API权限、额度或模型不可用（HTTP {exc.code}）") from exc
+        if exc.code in (408, 504):
+            raise ModelTimeout(f"API请求超时（HTTP {exc.code}）") from exc
+        if 500 <= exc.code < 600:
+            raise ServiceUnavailable(f"API服务器暂时不可用（HTTP {exc.code}）") from exc
+        raise InferenceFailed(f"单图理解请求被拒绝（HTTP {exc.code}），检查模型和图片格式") from exc
+    except (socket.timeout, TimeoutError) as exc:
+        raise ModelTimeout("API请求超时") from exc
+    except (urlerror.URLError, ConnectionError) as exc:
+        raise ServiceUnavailable("无法连接视觉模型API") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise InferenceFailed("API返回内容不是合法JSON响应") from exc
+    try:
+        content = data["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(x.get("text", "") for x in content
+                              if isinstance(x, dict) and x.get("type") == "text")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("模型返回了空内容")
+        return content
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise InferenceFailed("API缺少有效的模型回复正文") from exc
+
+
+def _parse_single_response(raw: str | dict) -> dict:
+    if type(raw) is str:
+        try:
+            decoded = json.loads(raw, parse_constant=lambda v: (_ for _ in ()).throw(ValueError(v)))
+        except (ValueError, TypeError) as exc:
+            raise ValueError("单图输出不是合法JSON对象") from exc
+    else:
+        decoded = raw
+    required = {"subject", "composition", "lighting_color", "strengths",
+                "weaknesses", "suggestion", "confidence"}
+    if type(decoded) is not dict or set(decoded) != required:
+        raise ValueError("单图输出字段不完整或包含未知字段")
+    for key in ("subject", "composition", "lighting_color", "suggestion"):
+        if not text(decoded[key]):
+            raise ValueError(f"{key} 必须为非空文本")
+    for key in ("strengths", "weaknesses"):
+        arr = decoded[key]
+        if type(arr) is not list or len(arr) > 4 or not all(text(s) for s in arr):
+            raise ValueError(f"{key} 必须为0到4条非空文本列表")
+    c = decoded["confidence"]
+    if type(c) not in (int, float) or not math.isfinite(c) or not 0 <= c <= 1:
+        raise ValueError("confidence 必须是0至1之间的有限数值")
+    decoded["confidence"] = float(c)
+    return decoded
+
+
+def understand_image(image: dict, prompt: str, config: dict) -> dict:
+    """单图理解：一个候选图 -> 主体/构图/色彩/优缺点/建议，不参与排名。
+
+    与双图compare_images同样支持超时、重试和完整Result信封。
+    """
+    request = {"group_id": image.get("group_id") if type(image) is dict else None,
+               "image": (candidate_ref(image) if type(image) is dict
+                         and all(k in image for k in ("group_id", "image_id", "crop_id"))
+                         else None)}
+    context = {"group_id": request["group_id"], "image": request["image"]}
+    try:
+        _validate_candidate(image)
+        require(text(prompt), "prompt 必须非空")
+        model_id, _, max_retries = _validate_vlm_config(config)
+        path = _resolve_image(image)
+    except (ContractError, KeyError, TypeError, ValueError) as exc:
+        code = exc.code if isinstance(exc, ContractError) else "INVALID_INPUT"
+        return _result(request, None, reason="单图输入无效", errors=[_error(code, str(exc), context)])
+
+    for attempt in range(1, max_retries + 2):
+        try:
+            raw = _invoke_single_model(path, SINGLE_IMAGE_PROMPT, prompt, config)
+            fields_out = _parse_single_response(raw)
+            data = {"group_id": image["group_id"], "image": candidate_ref(image),
+                    **fields_out, "model_id": model_id, "prompt_id": "single_image_v1",
+                    "attempts": attempt}
+            return _result(request, data, reason="VLM单图理解完成")
+        except ModelUnavailable as exc:
+            return _result(request, None, reason="VLM不可用",
+                           errors=[_error("MODEL_UNAVAILABLE", str(exc), context)])
+        except (ModelTimeout, TimeoutError, RateLimited, ServiceUnavailable, ConnectionError) as exc:
+            code = ("MODEL_TIMEOUT" if isinstance(exc, (ModelTimeout, TimeoutError))
+                    else "RATE_LIMITED" if isinstance(exc, RateLimited)
+                    else "SERVICE_UNAVAILABLE")
+            if attempt <= max_retries:
+                time.sleep(attempt)
+                continue
+            return _result(request, None, reason="单图API调用失败",
+                           errors=[_error(code, str(exc), context, retryable=True)])
+        except InferenceFailed as exc:
+            return _result(request, None, reason="单图推理失败",
+                           errors=[_error("INFERENCE_FAILED", str(exc), context)])
+        except (ValueError, ContractError) as exc:
+            return _result(request, None, reason="单图输出格式不符合要求",
+                           errors=[_error("INVALID_MODEL_RESPONSE", str(exc), context)])
+
+    raise AssertionError("不可达的重试出口")
