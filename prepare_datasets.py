@@ -2,12 +2,12 @@
 
 放在项目根目录，运行：py -3.11 prepare_datasets.py
 
-TestA：复制每组全部原图（包括 GT.jpg）到中性文件名的 prepared/ 下，
+TestA：将每组全部原图（包括 GT.jpg）转换为同一 PNG 格式、保存到中性文件名的 prepared/ 下，
        生成 data/testA/manifest.json、dataset_inventory.csv，
        以及仅供离线评价使用的 data/annotations/testA_gt_labels.json。
 TestB：默认完全不改动；若需要重新生成清单，添加 --include-testB。
 
-注意：不修改原始照片；不读取或使用旧人工投票；不需要外部库、API。
+注意：不修改原始照片；不读取或使用旧人工投票；需要 pillow（py -3.11 -m pip install pillow），不需要API。
 """
 from __future__ import annotations
 
@@ -17,8 +17,9 @@ import hashlib
 import json
 import random
 import re
-import shutil
 from pathlib import Path
+
+from PIL import Image, ImageOps
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DATA_ROOT = PROJECT_ROOT / "data"
@@ -94,7 +95,8 @@ def process_test_a() -> tuple[int, int]:
             raise ValueError(f"{group}: 包括 GT 在内不足2张候选图片")
         data.append((group, photos, gt[0]))
 
-    # 复制原始字节到不暴露答案的文件名；原始文件夹绝不修改。
+    # 所有候选（包括GT）统一保存为PNG，避免GT因独有的.jpg后缀暴露。
+    # 保留像素视觉内容，统一RGB通道和EXIF方向，不修改原始照片。
     # 顺序经过确定性打乱，GT 不会固定为最后一项。不要将 labels 传给选片流程。
     prepared = dataset_path / "prepared"
     for group, photos, gt in data:
@@ -108,15 +110,28 @@ def process_test_a() -> tuple[int, int]:
             if image_id in all_ids:
                 raise ValueError(f"重复的 image_id: {image_id}")
             all_ids.add(image_id)
-            output = prepared / group / f"img{index:03d}{original.suffix.lower()}"
+            output = prepared / group / f"img{index:03d}.png"
             output.parent.mkdir(parents=True, exist_ok=True)
-            # 拷贝而不改变原始像素文件；若输出之前存在也以原件刷新。
-            shutil.copyfile(original, output)
+            # 原JPEG解码后转PNG不再增加有损压缩；但不会消除原JPEG已存在的压缩痕迹。
+            with Image.open(original) as source:
+                transformed = ImageOps.exif_transpose(source)
+                if transformed.mode in ("RGBA", "LA") or "transparency" in transformed.info:
+                    rgba = transformed.convert("RGBA")
+                    canvas = Image.new("RGB", rgba.size, "white")
+                    canvas.paste(rgba, mask=rgba.getchannel("A"))
+                    transformed = canvas
+                else:
+                    transformed = transformed.convert("RGB")
+                transformed.save(output, format="PNG")
             entries.append({"group_id": group, "image_id": image_id,
                             "image_path": relative(output)})
             if original == gt:
                 gt_id = image_id
         assert gt_id is not None
+        # 若之前生成过 img001.jpg 等旧副本，清理脚本自身创建的旧格式文件。
+        for old in (prepared / group).iterdir():
+            if old.is_file() and re.fullmatch(r"img\d{3}\.(?:jpg|jpeg)", old.name, re.IGNORECASE):
+                old.unlink()
         manifest["groups"].append({"group_id": group, "images": entries})
         labels["groups"].append({"group_id": group,
                                  "best_image_ids": [gt_id], "disputed": False})
@@ -135,7 +150,7 @@ def process_test_a() -> tuple[int, int]:
     print("  选片清单：data/testA/manifest.json")
     print("  GT答案文件（离线评价专用）：data/annotations/testA_gt_labels.json")
     print("  核查表：data/testA/dataset_inventory.csv")
-    print("  已将候选复制到 data/testA/prepared/，原始照片保持不变")
+    print("  已将候选统一为PNG放入 data/testA/prepared/，原始照片保持不变")
     return len(scenes), count
 
 
