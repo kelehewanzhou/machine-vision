@@ -1,4 +1,4 @@
-{
+{  
   "schema_version": "1.0",
   "mode": "best_original",
   "image": {
@@ -22,7 +22,7 @@
     "normalization_id": "score_norm_v1",
     "scoring_profile_id": "score_profile_v1",
     "aesthetic_enabled": false,
-    "model_id": null,
+    "model_id": "nima",
     "backend_options": {}
   },
   "rank": {
@@ -31,15 +31,18 @@
     "vlm_confidence_threshold": 0.7,
     "prefer_original_threshold": 3.0
   },
-  "vlm": {
-    "enabled": false,
-    "model_id": null,
+"vlm": {
+    "enabled": true,
+    "model_id": "openai/gpt-5.4-nano",
     "prompt_id": "pairwise_v1",
     "timeout_seconds": 30,
-    "max_retries": 2,
-    "backend_options": {}
-  },
-  "runtime": {
+    "max_retries": 0,
+    "backend_options": {
+        "endpoint_env": "PHOTO_VLM_ENDPOINT",
+        "api_key_env": "PHOTO_VLM_API_KEY"
+    }
+},
+"runtime": {
     "run_id": null
-  }
+}
 }
