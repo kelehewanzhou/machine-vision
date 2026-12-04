@@ -1,17 +1,25 @@
+"""成员4：VLM 双图偏好比较模块（接口 v1.0，真实在线 API）。
+
+适用项目：基于图像质量评价与多模态视觉理解的智能选片系统。
+公共接口：compare_images(image_a, image_b, prompt, config) -> ComparisonResult
+
+当前版本：使用 OpenAI 兼容的 Chat Completions 视觉接口传输双图。
+不含 API Key、不生成假的偏好结果；未配置时返回 MODEL_UNAVAILABLE。
+"""
+
 from __future__ import annotations
 
+import base64
+from io import BytesIO
 import json
 import math
-import base64
-import io
 import os
 import socket
 import time
+from urllib import error as urlerror, request as urlrequest
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any
-from urllib import error, request
-
-from PIL import Image, ImageOps
 
 from .contracts import (
     SCHEMA_VERSION,
@@ -67,77 +75,102 @@ class InferenceFailed(RuntimeError):
     """已经调用模型，但推理失败（不可重试）。"""
 
 
+def _image_as_data_url(path: Path) -> str:
+    """压缩单张本地图片为 JPEG，减少视觉 token 与请求体积。"""
+    try:
+        from PIL import Image, ImageOps
+    except ImportError as exc:
+        raise ModelUnavailable("缺少 Pillow，请安装：py -3.11 -m pip install pillow") from exc
+    try:
+        with Image.open(path) as original:
+            picture = ImageOps.exif_transpose(original)
+            picture.thumbnail((1280, 1280), Image.Resampling.LANCZOS)
+            if picture.mode in ("RGBA", "LA") or "transparency" in picture.info:
+                rgba = picture.convert("RGBA")
+                canvas = Image.new("RGB", rgba.size, "white")
+                canvas.paste(rgba, mask=rgba.getchannel("A"))
+                picture = canvas
+            else:
+                picture = picture.convert("RGB")
+            buffer = BytesIO()
+            picture.save(buffer, format="JPEG", quality=86, optimize=True)
+    except (OSError, ValueError) as exc:
+        raise InferenceFailed("本地图片无法读取或压缩") from exc
+    return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
 def _invoke_model(image_a_path: Path, image_b_path: Path,
                   system_prompt: str, user_prompt: str, config: dict) -> str | dict:
-    """通过环境变量配置的 Chat Completions 兼容视觉服务发送真实图像。
-
-    两张图片路径均为通过校验的本地绝对路径；调用时要真正发送两张图片给视觉模型。
-    返回值应为模型原样返回的 JSON 字符串，或具有三个键的字典：
-      {'preferred': 'a'|'b'|'tie', 'confidence': 0.0~1.0, 'reason': '文字'}
-
-    从 config['vlm'] 读取 model_id、timeout_seconds、backend_options；
-    服务完整 URL 和密钥默认取 PHOTO_VLM_ENDPOINT / PHOTO_VLM_API_KEY。
-    backend_options 可通过 endpoint_env / api_key_env 指定其他环境变量名。
-    发生超时/限流/暂时不可用时分别抛 ModelTimeout / RateLimited /
-    ServiceUnavailable；权重或客户端不可用时抛 ModelUnavailable。
-
-    注意：纯语言模型不能看到本地路径本身，后端必须真正传输图片内容。
-    """
-    options = config["vlm"].get("backend_options", {})
-    endpoint = os.environ.get(options.get("endpoint_env", "PHOTO_VLM_ENDPOINT"), "")
-    api_key = os.environ.get(options.get("api_key_env", "PHOTO_VLM_API_KEY"), "")
+    """调用兼容 OpenAI Chat Completions 的在线 VLM，发送图片而非本地路径。"""
+    vlm = config["vlm"]
+    options = vlm.get("backend_options") or {}
+    key_env = options.get("api_key_env", "PHOTO_VLM_API_KEY")
+    endpoint_env = options.get("endpoint_env", "PHOTO_VLM_ENDPOINT")
+    if not isinstance(key_env, str) or not isinstance(endpoint_env, str):
+        raise ModelUnavailable("VLM 环境变量名称配置有误")
+    api_key = os.environ.get(key_env, "").strip()
+    endpoint = os.environ.get(endpoint_env, "").strip()
+    if not api_key:
+        raise ModelUnavailable(f"没有检测到 API Key，请设置环境变量 {key_env}")
     if not endpoint:
-        raise ModelUnavailable("未配置视觉服务：请设置 PHOTO_VLM_ENDPOINT（Chat Completions 兼容接口完整 URL）")
-    if not endpoint.startswith(("https://", "http://")):
-        raise ModelUnavailable("视觉服务 URL 须使用 http:// 或 https://")
+        raise ModelUnavailable(f"没有检测到 API 地址，请设置环境变量 {endpoint_env}")
+    parts = urlsplit(endpoint)
+    if parts.scheme != "https" or not parts.netloc or parts.username or parts.password:
+        raise ModelUnavailable("API 地址必须是正规的 HTTPS 端点")
 
-    def image_url(path):
-        with Image.open(path) as source:
-            oriented = ImageOps.exif_transpose(source)
-            if "A" in oriented.getbands() or "transparency" in oriented.info:
-                rgba = oriented.convert("RGBA")
-                rgb = Image.alpha_composite(Image.new("RGBA", rgba.size, "white"), rgba).convert("RGB")
-            else:
-                rgb = oriented.convert("RGB")
-            rgb.thumbnail((1536, 1536), Image.Resampling.LANCZOS)
-            buffer = io.BytesIO()
-            rgb.save(buffer, format="JPEG", quality=90)
-        return "data:image/jpeg;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
-
-    payload = {"model": config["vlm"]["model_id"], "messages": [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": [
-            {"type": "text", "text": user_prompt + "\n第一张是照片A，第二张是照片B。"},
-            {"type": "image_url", "image_url": {"url": image_url(image_a_path)}},
-            {"type": "image_url", "image_url": {"url": image_url(image_b_path)}}]}]}
-    headers = {"Content-Type": "application/json"}
-    if api_key:
-        headers["Authorization"] = "Bearer " + api_key
-    req = request.Request(endpoint, data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
+    payload = {
+        "model": vlm["model_id"],
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": [
+                {"type": "text", "text": user_prompt + "\n以下按顺序提供照片A、照片B："},
+                {"type": "text", "text": "照片A："},
+                {"type": "image_url", "image_url": {"url": _image_as_data_url(image_a_path)}},
+                {"type": "text", "text": "照片B："},
+                {"type": "image_url", "image_url": {"url": _image_as_data_url(image_b_path)}},
+            ]},
+        ],
+        "max_tokens": 350,
+        "stream": False,
+        "response_format": {"type": "json_object"},
+    }
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    req = urlrequest.Request(
+        endpoint, data=body, method="POST",
+        headers={"Authorization": f"Bearer {api_key}",
+                 "Content-Type": "application/json", "Accept": "application/json"},
+    )
     try:
-        with request.urlopen(req, timeout=config["vlm"].get("timeout_seconds", 30)) as response:
-            body = response.read(2_000_001)
-        if len(body) > 2_000_000:
-            raise ValueError("视觉服务响应过大")
-        data = json.loads(body)
-        return data["choices"][0]["message"]["content"]
-    except error.HTTPError as exc:
-        # 错误正文可能包含请求或授权数据，不写入日志。
+        with urlrequest.urlopen(req, timeout=vlm["timeout_seconds"]) as resp:
+            data = json.loads(resp.read(1024 * 1024).decode("utf-8"))
+    except urlerror.HTTPError as exc:
+        # 不输出包含服务器细节或密钥的响应正文。
         if exc.code == 429:
-            raise RateLimited("视觉服务限流") from None
+            raise RateLimited("API 已达到免费额度或频率限制（HTTP 429）") from exc
+        if exc.code in (401, 402, 403, 404):
+            raise ModelUnavailable(f"API 无权限、额度不足或模型不存在（HTTP {exc.code}）") from exc
         if exc.code in (408, 504):
-            raise ModelTimeout("视觉服务超时") from None
-        if exc.code >= 500:
-            raise ServiceUnavailable(f"视觉服务 HTTP {exc.code}") from None
-        if exc.code in (401, 403, 404):
-            raise ModelUnavailable(f"视觉服务不可用或未获授权：HTTP {exc.code}") from None
-        raise InferenceFailed(f"视觉服务 HTTP {exc.code}") from None
-    except (socket.timeout, TimeoutError):
-        raise ModelTimeout("视觉服务请求超时") from None
-    except error.URLError:
-        raise ServiceUnavailable("无法连接视觉服务") from None
-    except (KeyError, IndexError, TypeError):
-        raise ValueError("视觉服务响应缺少 choices[0].message.content") from None
+            raise ModelTimeout(f"视觉模型请求超时（HTTP {exc.code}）") from exc
+        if 500 <= exc.code <= 599:
+            raise ServiceUnavailable(f"视觉模型服务暂时故障（HTTP {exc.code}）") from exc
+        raise InferenceFailed(f"API 拒绝本次请求（HTTP {exc.code}），请检查图片、模型ID及参数") from exc
+    except (socket.timeout, TimeoutError) as exc:
+        raise ModelTimeout("API 请求超时") from exc
+    except (urlerror.URLError, ConnectionError) as exc:
+        raise ServiceUnavailable("无法连接视觉模型服务，请检查网络或端点地址") from exc
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise InferenceFailed("API 没有返回合法的 JSON 响应") from exc
+
+    try:
+        content = data["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(p.get("text", "") for p in content
+                              if isinstance(p, dict) and p.get("type") == "text")
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("模型没有生成可解析的正文")
+        return content
+    except (KeyError, IndexError, TypeError, ValueError) as exc:
+        raise InferenceFailed("API 返回结构缺少 choices[0].message.content") from exc
 
 
 def _error(code: str, message: str, context: dict | None = None, *,
