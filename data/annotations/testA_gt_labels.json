@@ -1,0 +1,147 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "testA",
+  "label_type": "ground_truth_candidate",
+  "groups": [
+    {
+      "group_id": "A01",
+      "best_image_ids": [
+        "A01_img007"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A02",
+      "best_image_ids": [
+        "A02_img001"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A03",
+      "best_image_ids": [
+        "A03_img002"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A04",
+      "best_image_ids": [
+        "A04_img002"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A05",
+      "best_image_ids": [
+        "A05_img006"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A06",
+      "best_image_ids": [
+        "A06_img001"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A07",
+      "best_image_ids": [
+        "A07_img007"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A08",
+      "best_image_ids": [
+        "A08_img005"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A09",
+      "best_image_ids": [
+        "A09_img002"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A10",
+      "best_image_ids": [
+        "A10_img009"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A11",
+      "best_image_ids": [
+        "A11_img003"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A12",
+      "best_image_ids": [
+        "A12_img004"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A13",
+      "best_image_ids": [
+        "A13_img009"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A14",
+      "best_image_ids": [
+        "A14_img004"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A15",
+      "best_image_ids": [
+        "A15_img008"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A16",
+      "best_image_ids": [
+        "A16_img003"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A17",
+      "best_image_ids": [
+        "A17_img004"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A18",
+      "best_image_ids": [
+        "A18_img001"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A19",
+      "best_image_ids": [
+        "A19_img004"
+      ],
+      "disputed": false
+    },
+    {
+      "group_id": "A20",
+      "best_image_ids": [
+        "A20_img001"
+      ],
+      "disputed": false
+    }
+  ]
+}

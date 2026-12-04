@@ -1,0 +1,701 @@
+{
+  "schema_version": "1.0",
+  "dataset_id": "testA",
+  "groups": [
+    {
+      "group_id": "A01",
+      "images": [
+        {
+          "group_id": "A01",
+          "image_id": "A01_img001",
+          "image_path": "data/testA/prepared/A01/img001.png"
+        },
+        {
+          "group_id": "A01",
+          "image_id": "A01_img002",
+          "image_path": "data/testA/prepared/A01/img002.png"
+        },
+        {
+          "group_id": "A01",
+          "image_id": "A01_img003",
+          "image_path": "data/testA/prepared/A01/img003.png"
+        },
+        {
+          "group_id": "A01",
+          "image_id": "A01_img004",
+          "image_path": "data/testA/prepared/A01/img004.png"
+        },
+        {
+          "group_id": "A01",
+          "image_id": "A01_img005",
+          "image_path": "data/testA/prepared/A01/img005.png"
+        },
+        {
+          "group_id": "A01",
+          "image_id": "A01_img006",
+          "image_path": "data/testA/prepared/A01/img006.png"
+        },
+        {
+          "group_id": "A01",
+          "image_id": "A01_img007",
+          "image_path": "data/testA/prepared/A01/img007.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A02",
+      "images": [
+        {
+          "group_id": "A02",
+          "image_id": "A02_img001",
+          "image_path": "data/testA/prepared/A02/img001.png"
+        },
+        {
+          "group_id": "A02",
+          "image_id": "A02_img002",
+          "image_path": "data/testA/prepared/A02/img002.png"
+        },
+        {
+          "group_id": "A02",
+          "image_id": "A02_img003",
+          "image_path": "data/testA/prepared/A02/img003.png"
+        },
+        {
+          "group_id": "A02",
+          "image_id": "A02_img004",
+          "image_path": "data/testA/prepared/A02/img004.png"
+        },
+        {
+          "group_id": "A02",
+          "image_id": "A02_img005",
+          "image_path": "data/testA/prepared/A02/img005.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A03",
+      "images": [
+        {
+          "group_id": "A03",
+          "image_id": "A03_img001",
+          "image_path": "data/testA/prepared/A03/img001.png"
+        },
+        {
+          "group_id": "A03",
+          "image_id": "A03_img002",
+          "image_path": "data/testA/prepared/A03/img002.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A04",
+      "images": [
+        {
+          "group_id": "A04",
+          "image_id": "A04_img001",
+          "image_path": "data/testA/prepared/A04/img001.png"
+        },
+        {
+          "group_id": "A04",
+          "image_id": "A04_img002",
+          "image_path": "data/testA/prepared/A04/img002.png"
+        },
+        {
+          "group_id": "A04",
+          "image_id": "A04_img003",
+          "image_path": "data/testA/prepared/A04/img003.png"
+        },
+        {
+          "group_id": "A04",
+          "image_id": "A04_img004",
+          "image_path": "data/testA/prepared/A04/img004.png"
+        },
+        {
+          "group_id": "A04",
+          "image_id": "A04_img005",
+          "image_path": "data/testA/prepared/A04/img005.png"
+        },
+        {
+          "group_id": "A04",
+          "image_id": "A04_img006",
+          "image_path": "data/testA/prepared/A04/img006.png"
+        },
+        {
+          "group_id": "A04",
+          "image_id": "A04_img007",
+          "image_path": "data/testA/prepared/A04/img007.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A05",
+      "images": [
+        {
+          "group_id": "A05",
+          "image_id": "A05_img001",
+          "image_path": "data/testA/prepared/A05/img001.png"
+        },
+        {
+          "group_id": "A05",
+          "image_id": "A05_img002",
+          "image_path": "data/testA/prepared/A05/img002.png"
+        },
+        {
+          "group_id": "A05",
+          "image_id": "A05_img003",
+          "image_path": "data/testA/prepared/A05/img003.png"
+        },
+        {
+          "group_id": "A05",
+          "image_id": "A05_img004",
+          "image_path": "data/testA/prepared/A05/img004.png"
+        },
+        {
+          "group_id": "A05",
+          "image_id": "A05_img005",
+          "image_path": "data/testA/prepared/A05/img005.png"
+        },
+        {
+          "group_id": "A05",
+          "image_id": "A05_img006",
+          "image_path": "data/testA/prepared/A05/img006.png"
+        },
+        {
+          "group_id": "A05",
+          "image_id": "A05_img007",
+          "image_path": "data/testA/prepared/A05/img007.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A06",
+      "images": [
+        {
+          "group_id": "A06",
+          "image_id": "A06_img001",
+          "image_path": "data/testA/prepared/A06/img001.png"
+        },
+        {
+          "group_id": "A06",
+          "image_id": "A06_img002",
+          "image_path": "data/testA/prepared/A06/img002.png"
+        },
+        {
+          "group_id": "A06",
+          "image_id": "A06_img003",
+          "image_path": "data/testA/prepared/A06/img003.png"
+        },
+        {
+          "group_id": "A06",
+          "image_id": "A06_img004",
+          "image_path": "data/testA/prepared/A06/img004.png"
+        },
+        {
+          "group_id": "A06",
+          "image_id": "A06_img005",
+          "image_path": "data/testA/prepared/A06/img005.png"
+        },
+        {
+          "group_id": "A06",
+          "image_id": "A06_img006",
+          "image_path": "data/testA/prepared/A06/img006.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A07",
+      "images": [
+        {
+          "group_id": "A07",
+          "image_id": "A07_img001",
+          "image_path": "data/testA/prepared/A07/img001.png"
+        },
+        {
+          "group_id": "A07",
+          "image_id": "A07_img002",
+          "image_path": "data/testA/prepared/A07/img002.png"
+        },
+        {
+          "group_id": "A07",
+          "image_id": "A07_img003",
+          "image_path": "data/testA/prepared/A07/img003.png"
+        },
+        {
+          "group_id": "A07",
+          "image_id": "A07_img004",
+          "image_path": "data/testA/prepared/A07/img004.png"
+        },
+        {
+          "group_id": "A07",
+          "image_id": "A07_img005",
+          "image_path": "data/testA/prepared/A07/img005.png"
+        },
+        {
+          "group_id": "A07",
+          "image_id": "A07_img006",
+          "image_path": "data/testA/prepared/A07/img006.png"
+        },
+        {
+          "group_id": "A07",
+          "image_id": "A07_img007",
+          "image_path": "data/testA/prepared/A07/img007.png"
+        },
+        {
+          "group_id": "A07",
+          "image_id": "A07_img008",
+          "image_path": "data/testA/prepared/A07/img008.png"
+        },
+        {
+          "group_id": "A07",
+          "image_id": "A07_img009",
+          "image_path": "data/testA/prepared/A07/img009.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A08",
+      "images": [
+        {
+          "group_id": "A08",
+          "image_id": "A08_img001",
+          "image_path": "data/testA/prepared/A08/img001.png"
+        },
+        {
+          "group_id": "A08",
+          "image_id": "A08_img002",
+          "image_path": "data/testA/prepared/A08/img002.png"
+        },
+        {
+          "group_id": "A08",
+          "image_id": "A08_img003",
+          "image_path": "data/testA/prepared/A08/img003.png"
+        },
+        {
+          "group_id": "A08",
+          "image_id": "A08_img004",
+          "image_path": "data/testA/prepared/A08/img004.png"
+        },
+        {
+          "group_id": "A08",
+          "image_id": "A08_img005",
+          "image_path": "data/testA/prepared/A08/img005.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A09",
+      "images": [
+        {
+          "group_id": "A09",
+          "image_id": "A09_img001",
+          "image_path": "data/testA/prepared/A09/img001.png"
+        },
+        {
+          "group_id": "A09",
+          "image_id": "A09_img002",
+          "image_path": "data/testA/prepared/A09/img002.png"
+        },
+        {
+          "group_id": "A09",
+          "image_id": "A09_img003",
+          "image_path": "data/testA/prepared/A09/img003.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A10",
+      "images": [
+        {
+          "group_id": "A10",
+          "image_id": "A10_img001",
+          "image_path": "data/testA/prepared/A10/img001.png"
+        },
+        {
+          "group_id": "A10",
+          "image_id": "A10_img002",
+          "image_path": "data/testA/prepared/A10/img002.png"
+        },
+        {
+          "group_id": "A10",
+          "image_id": "A10_img003",
+          "image_path": "data/testA/prepared/A10/img003.png"
+        },
+        {
+          "group_id": "A10",
+          "image_id": "A10_img004",
+          "image_path": "data/testA/prepared/A10/img004.png"
+        },
+        {
+          "group_id": "A10",
+          "image_id": "A10_img005",
+          "image_path": "data/testA/prepared/A10/img005.png"
+        },
+        {
+          "group_id": "A10",
+          "image_id": "A10_img006",
+          "image_path": "data/testA/prepared/A10/img006.png"
+        },
+        {
+          "group_id": "A10",
+          "image_id": "A10_img007",
+          "image_path": "data/testA/prepared/A10/img007.png"
+        },
+        {
+          "group_id": "A10",
+          "image_id": "A10_img008",
+          "image_path": "data/testA/prepared/A10/img008.png"
+        },
+        {
+          "group_id": "A10",
+          "image_id": "A10_img009",
+          "image_path": "data/testA/prepared/A10/img009.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A11",
+      "images": [
+        {
+          "group_id": "A11",
+          "image_id": "A11_img001",
+          "image_path": "data/testA/prepared/A11/img001.png"
+        },
+        {
+          "group_id": "A11",
+          "image_id": "A11_img002",
+          "image_path": "data/testA/prepared/A11/img002.png"
+        },
+        {
+          "group_id": "A11",
+          "image_id": "A11_img003",
+          "image_path": "data/testA/prepared/A11/img003.png"
+        },
+        {
+          "group_id": "A11",
+          "image_id": "A11_img004",
+          "image_path": "data/testA/prepared/A11/img004.png"
+        },
+        {
+          "group_id": "A11",
+          "image_id": "A11_img005",
+          "image_path": "data/testA/prepared/A11/img005.png"
+        },
+        {
+          "group_id": "A11",
+          "image_id": "A11_img006",
+          "image_path": "data/testA/prepared/A11/img006.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A12",
+      "images": [
+        {
+          "group_id": "A12",
+          "image_id": "A12_img001",
+          "image_path": "data/testA/prepared/A12/img001.png"
+        },
+        {
+          "group_id": "A12",
+          "image_id": "A12_img002",
+          "image_path": "data/testA/prepared/A12/img002.png"
+        },
+        {
+          "group_id": "A12",
+          "image_id": "A12_img003",
+          "image_path": "data/testA/prepared/A12/img003.png"
+        },
+        {
+          "group_id": "A12",
+          "image_id": "A12_img004",
+          "image_path": "data/testA/prepared/A12/img004.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A13",
+      "images": [
+        {
+          "group_id": "A13",
+          "image_id": "A13_img001",
+          "image_path": "data/testA/prepared/A13/img001.png"
+        },
+        {
+          "group_id": "A13",
+          "image_id": "A13_img002",
+          "image_path": "data/testA/prepared/A13/img002.png"
+        },
+        {
+          "group_id": "A13",
+          "image_id": "A13_img003",
+          "image_path": "data/testA/prepared/A13/img003.png"
+        },
+        {
+          "group_id": "A13",
+          "image_id": "A13_img004",
+          "image_path": "data/testA/prepared/A13/img004.png"
+        },
+        {
+          "group_id": "A13",
+          "image_id": "A13_img005",
+          "image_path": "data/testA/prepared/A13/img005.png"
+        },
+        {
+          "group_id": "A13",
+          "image_id": "A13_img006",
+          "image_path": "data/testA/prepared/A13/img006.png"
+        },
+        {
+          "group_id": "A13",
+          "image_id": "A13_img007",
+          "image_path": "data/testA/prepared/A13/img007.png"
+        },
+        {
+          "group_id": "A13",
+          "image_id": "A13_img008",
+          "image_path": "data/testA/prepared/A13/img008.png"
+        },
+        {
+          "group_id": "A13",
+          "image_id": "A13_img009",
+          "image_path": "data/testA/prepared/A13/img009.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A14",
+      "images": [
+        {
+          "group_id": "A14",
+          "image_id": "A14_img001",
+          "image_path": "data/testA/prepared/A14/img001.png"
+        },
+        {
+          "group_id": "A14",
+          "image_id": "A14_img002",
+          "image_path": "data/testA/prepared/A14/img002.png"
+        },
+        {
+          "group_id": "A14",
+          "image_id": "A14_img003",
+          "image_path": "data/testA/prepared/A14/img003.png"
+        },
+        {
+          "group_id": "A14",
+          "image_id": "A14_img004",
+          "image_path": "data/testA/prepared/A14/img004.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A15",
+      "images": [
+        {
+          "group_id": "A15",
+          "image_id": "A15_img001",
+          "image_path": "data/testA/prepared/A15/img001.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img002",
+          "image_path": "data/testA/prepared/A15/img002.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img003",
+          "image_path": "data/testA/prepared/A15/img003.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img004",
+          "image_path": "data/testA/prepared/A15/img004.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img005",
+          "image_path": "data/testA/prepared/A15/img005.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img006",
+          "image_path": "data/testA/prepared/A15/img006.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img007",
+          "image_path": "data/testA/prepared/A15/img007.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img008",
+          "image_path": "data/testA/prepared/A15/img008.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img009",
+          "image_path": "data/testA/prepared/A15/img009.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img010",
+          "image_path": "data/testA/prepared/A15/img010.png"
+        },
+        {
+          "group_id": "A15",
+          "image_id": "A15_img011",
+          "image_path": "data/testA/prepared/A15/img011.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A16",
+      "images": [
+        {
+          "group_id": "A16",
+          "image_id": "A16_img001",
+          "image_path": "data/testA/prepared/A16/img001.png"
+        },
+        {
+          "group_id": "A16",
+          "image_id": "A16_img002",
+          "image_path": "data/testA/prepared/A16/img002.png"
+        },
+        {
+          "group_id": "A16",
+          "image_id": "A16_img003",
+          "image_path": "data/testA/prepared/A16/img003.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A17",
+      "images": [
+        {
+          "group_id": "A17",
+          "image_id": "A17_img001",
+          "image_path": "data/testA/prepared/A17/img001.png"
+        },
+        {
+          "group_id": "A17",
+          "image_id": "A17_img002",
+          "image_path": "data/testA/prepared/A17/img002.png"
+        },
+        {
+          "group_id": "A17",
+          "image_id": "A17_img003",
+          "image_path": "data/testA/prepared/A17/img003.png"
+        },
+        {
+          "group_id": "A17",
+          "image_id": "A17_img004",
+          "image_path": "data/testA/prepared/A17/img004.png"
+        },
+        {
+          "group_id": "A17",
+          "image_id": "A17_img005",
+          "image_path": "data/testA/prepared/A17/img005.png"
+        },
+        {
+          "group_id": "A17",
+          "image_id": "A17_img006",
+          "image_path": "data/testA/prepared/A17/img006.png"
+        },
+        {
+          "group_id": "A17",
+          "image_id": "A17_img007",
+          "image_path": "data/testA/prepared/A17/img007.png"
+        },
+        {
+          "group_id": "A17",
+          "image_id": "A17_img008",
+          "image_path": "data/testA/prepared/A17/img008.png"
+        },
+        {
+          "group_id": "A17",
+          "image_id": "A17_img009",
+          "image_path": "data/testA/prepared/A17/img009.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A18",
+      "images": [
+        {
+          "group_id": "A18",
+          "image_id": "A18_img001",
+          "image_path": "data/testA/prepared/A18/img001.png"
+        },
+        {
+          "group_id": "A18",
+          "image_id": "A18_img002",
+          "image_path": "data/testA/prepared/A18/img002.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A19",
+      "images": [
+        {
+          "group_id": "A19",
+          "image_id": "A19_img001",
+          "image_path": "data/testA/prepared/A19/img001.png"
+        },
+        {
+          "group_id": "A19",
+          "image_id": "A19_img002",
+          "image_path": "data/testA/prepared/A19/img002.png"
+        },
+        {
+          "group_id": "A19",
+          "image_id": "A19_img003",
+          "image_path": "data/testA/prepared/A19/img003.png"
+        },
+        {
+          "group_id": "A19",
+          "image_id": "A19_img004",
+          "image_path": "data/testA/prepared/A19/img004.png"
+        }
+      ]
+    },
+    {
+      "group_id": "A20",
+      "images": [
+        {
+          "group_id": "A20",
+          "image_id": "A20_img001",
+          "image_path": "data/testA/prepared/A20/img001.png"
+        },
+        {
+          "group_id": "A20",
+          "image_id": "A20_img002",
+          "image_path": "data/testA/prepared/A20/img002.png"
+        },
+        {
+          "group_id": "A20",
+          "image_id": "A20_img003",
+          "image_path": "data/testA/prepared/A20/img003.png"
+        },
+        {
+          "group_id": "A20",
+          "image_id": "A20_img004",
+          "image_path": "data/testA/prepared/A20/img004.png"
+        },
+        {
+          "group_id": "A20",
+          "image_id": "A20_img005",
+          "image_path": "data/testA/prepared/A20/img005.png"
+        },
+        {
+          "group_id": "A20",
+          "image_id": "A20_img006",
+          "image_path": "data/testA/prepared/A20/img006.png"
+        },
+        {
+          "group_id": "A20",
+          "image_id": "A20_img007",
+          "image_path": "data/testA/prepared/A20/img007.png"
+        }
+      ]
+    }
+  ]
+}
