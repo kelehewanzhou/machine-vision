@@ -12,6 +12,7 @@ GT 标签绝不会传入 select_scene；VLM 批量运行必须明确授权。
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 import csv
 from datetime import datetime
 import json
@@ -31,7 +32,7 @@ from experiments import evaluate as evaluator  # noqa: E402
 MANIFEST = ROOT / "data/testA/manifest.json"
 LABELS = ROOT / "data/annotations/testA_gt_labels.json"
 COLUMNS = ["group_id", "selected_image_id", "status", "mode", "elapsed_seconds",
-           "vlm_enabled", "vlm_comparisons", "vlm_success", "vlm_applied",
+           "vlm_enabled", "top_k", "vlm_comparisons", "vlm_success", "vlm_applied",
            "run_id", "result_path"]
 
 
@@ -87,6 +88,8 @@ def argument_parser() -> argparse.ArgumentParser:
     p.add_argument("--tag", help="结果标识，例如 baseline_default；不填则自动生成")
     p.add_argument("--weights", type=float, nargs=5, metavar="W",
                    help="清晰度、曝光、色彩、美学、构图五个原始权重；总和必须为1")
+    p.add_argument("--top-k-all", action="store_true",
+                   help="每组 Top-K 自动设为本组全部图片数量；不修改 configs/default.json")
     p.add_argument("--confirm-vlm-batch", action="store_true",
                    help="明确同意一次运行多组、可能消耗在线 VLM 额度")
     return p
@@ -105,6 +108,8 @@ def run(args: argparse.Namespace) -> Path | None:
     print(f"本次准备运行：{len(selected)} 组；VLM={args.vlm}；模式={args.mode}；NIMA={args.nima}")
     for gid, photos in selected:
         print(f"  {gid}: {len(photos)} 张，ID示例={photos[0]['image_id']}")
+    if args.top_k_all:
+        print("复核范围：Top-K=每组照片张数（逐组动态设置；仍只比较分差<5的相邻照片）")
     if args.dry_run:
         print("仅预览，未调用模型、未消耗API、未写出结果。")
         return None
@@ -124,13 +129,21 @@ def run(args: argparse.Namespace) -> Path | None:
 
     from src.pipeline import load_config, select_scene
     config = load_config(overrides)
+    if args.top_k_all:
+        # 在开始计费前确认批量中的最大 K 能通过组长配置校验。
+        load_config({**overrides, "rank": {"top_k": max(len(p) for _, p in selected)}})
+    top_k_by_group = {
+        gid: (len(photos) if args.top_k_all else min(len(photos), config["rank"]["top_k"]))
+        for gid, photos in selected
+    }
+    max_possible_pairs = sum(k - 1 for k in top_k_by_group.values())
     if args.vlm == "on":
         backend = config["vlm"]["backend_options"]
         endpoint_name = backend.get("endpoint_env", "PHOTO_VLM_ENDPOINT")
         key_name = backend.get("api_key_env", "PHOTO_VLM_API_KEY")
         if not os.getenv(endpoint_name) or not os.getenv(key_name):
             raise ValueError("当前终端未设置 VLM endpoint / API key 环境变量；不要把密钥写到代码中")
-        print(f"启用在线VLM，最多可触发 {len(selected) * max(0, config['rank']['top_k'] - 1)} 次双图请求（实际可能更少）。")
+        print(f"启用在线VLM，最多可触发 {max_possible_pairs} 次双图请求（实际可能更少）。")
 
     tag = args.tag or ("exp_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + uuid4().hex[:6])
     if not re.fullmatch(r"[A-Za-z0-9_-]+", tag):
@@ -146,9 +159,14 @@ def run(args: argparse.Namespace) -> Path | None:
         for idx, (gid, photos) in enumerate(selected, 1):
             run_id = f"{tag}_{gid}"
             print(f"\n[{idx}/{len(selected)}] 运行 {gid} ...", flush=True)
+            group_overrides = deepcopy(overrides)
+            if args.top_k_all:
+                group_overrides["rank"] = {"top_k": len(photos)}
+            group_top_k = top_k_by_group[gid]
+            print(f"  Top-K={group_top_k}，本组最多 {group_top_k-1} 对相邻图片可能触发VLM", flush=True)
             started = time.perf_counter()
             try:
-                result = select_scene(gid, photos, config=overrides, run_id=run_id)
+                result = select_scene(gid, photos, config=group_overrides, run_id=run_id)
             except Exception as exc:
                 # 标明失败，继续下一组；不伪造预测。
                 result = {"status": "error", "data": None, "errors": [], "reason": f"{type(exc).__name__}: {exc}"}
@@ -167,6 +185,7 @@ def run(args: argparse.Namespace) -> Path | None:
                 "mode": args.mode,
                 "elapsed_seconds": elapsed,
                 "vlm_enabled": int(args.vlm == "on"),
+                "top_k": group_top_k,
                 "vlm_comparisons": len(comps),
                 "vlm_success": sum(c.get("status") == "ok" for c in comps),
                 "vlm_applied": bool(scene.get("vlm_applied", False)),
@@ -194,6 +213,11 @@ def run(args: argparse.Namespace) -> Path | None:
         "vlm_enabled": args.vlm == "on",
         "nima_enabled": args.nima == "on",
         "weights": config["score"]["weights"],
+        "top_k_setting": "all_photos" if args.top_k_all else config["rank"]["top_k"],
+        "top_k_by_group": top_k_by_group,
+        "score_gap_threshold": config["rank"]["score_gap_threshold"],
+        "vlm_confidence_threshold": config["rank"]["vlm_confidence_threshold"],
+        "max_possible_vlm_pairs": max_possible_pairs,
         "group_count_executed": len(rows),
         "group_count_total": len(all_groups),
         "vlm_comparisons": sum(int(x["vlm_comparisons"]) for x in rows),
