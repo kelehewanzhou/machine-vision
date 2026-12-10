@@ -1,29 +1,23 @@
 # 系统架构与模块边界
 
-本项目采用五个内部模块，CLI、GUI 和实验入口共享同一流程。统一接口以 [interfaces.md](interfaces.md) 为准。本文件描述待实现架构。
+Tkinter GUI 与 TestA 批处理共享 src.pipeline.select_scene。字段、错误码和排序规则以 [interfaces.md](interfaces.md) 为唯一规范；操作见 [gui.md](gui.md)。
 
 ```text
-main.py / app.py / experiments/evaluate.py
-                    |
-             pipeline.select_scene
-                    |
-    crop.generate_candidates → score.score_candidate
-                    |
-             rank.rank_scene（粗排）
-                    |
-    冻结 Top-K 相邻比较计划 → vlm_eval.compare_images
-                    |
-             rank.rank_scene（最终排序）
-                    |
-           pipeline 汇总状态并持久化
+app.py / 根 pipeline.py → src.gui → select_scene
+experiments/run_testA_batch.py ────→ select_scene
+                                      |
+                    crop → score → rank（数值粗排）
+                                      |
+                    冻结 Top-K 相邻计划 → 可选 VLM
+                                      |
+                         rank（最终排序）→ 保存
+experiments/evaluate.py → 读取已有预测与离线标签 → 指标
 ```
 
-crop 负责图像解码方向、候选坐标、裁剪文件与统计；score 负责五维指标、固定校准、缺失维度权重重分配及综合分；vlm_eval 负责提示词、模型调用、有限重试与响应校验；rank 负责模式筛选、每图代表、稳定排序和偏好融合；pipeline 负责隔离故障、汇总状态和结果导出。公共类型与校验集中于 contracts。
+evaluate 不运行选片 pipeline，不提供预测时只检查清单与标签关系。prepare_datasets.py 生成可再生 PNG 输入、清单及 GT 映射；原始 A/B 图像不改动。
 
-rank_scene 是纯计算接口，不能调用 crop、score 或 VLM。这样可以在不安装模型的环境中使用固定评分记录验证排序，并确保 GUI 和实验脚本采用相同决策逻辑。第一轮排序用于确定代表候选和冻结比较计划，第二轮使用同一组评分及已取得的比较结果；整个过程不重复评分。
+crop 负责 EXIF 方向、候选坐标、YuNet 人脸 / 谱残差显著性定位、约束去重与裁剪保存。score 负责清晰度、曝光、色彩、可选 NIMA 美学及构图，缺失维度用 null 并重分配有效权重。rank_scene 是不读图、不调用模型、不保存的纯排序接口；rank_scene_with_vlm 是带 VLM 调用的独立辅助接口，不改变纯函数边界。pipeline 负责配置合并、异常隔离、进度、取消边界及结果持久化。contracts 集中公共校验。
 
-best_original 保持原图选择口径。best_overall 先为每张照片确定一个代表画面，再在原图之间比较，避免一张照片因裁剪候选多而占满 Top-K。两种模式分别评估，不把裁剪质量等同于完整原图质量。
+best_original 只选原图；best_overall 每张照片确定一个代表画面后再比较，每图只占一个名次。首次粗排冻结相邻比较计划，复核不重复评分。默认 VLM、NIMA 关闭；YuNet 权重保留。公共配置的 score_norm_v1 / score_profile_v1 与 score 模块内部 v2 默认存在既有差异，本次清理不改评分算法或偷偷切换版本，实验必须记录实际合并配置。
 
-单张图无法解码时跳过该图；单个指标失败时以 null 标明并重分配其余权重；VLM 失败时保留数值排序。只要有有效结果即可 partial 返回，完全无有效结果才 error。输出持久化失败时流程返回 error。所有部分成功和失败信息保留到最终输出及日志。
-
-本阶段不选择具体模型后端或 GUI 库。下一阶段由负责成员落实模型、归一化算法及环境版本，在接口不变的前提下实现模块，补充真实运行和联调记录。
+单图、单维或 VLM 失败尽量保留有效结果并返回 partial；没有有效结果或持久化失败时返回 error。缺失模型不伪造分数。日志、候选、比较、裁剪、最终结果及 GUI ID 映射共同构成可复核运行；保留与归档政策见 [cleanup.md](cleanup.md)。

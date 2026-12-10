@@ -32,7 +32,7 @@
     "prefer_original_threshold": 3.0
   },
 "vlm": {
-    "enabled": true,
+    "enabled": false,
     "model_id": "openai/gpt-5.4-nano",
     "prompt_id": "pairwise_v1",
     "timeout_seconds": 30,

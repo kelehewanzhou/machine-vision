@@ -1,6 +1,4 @@
 """综合排序，遵循 docs/interfaces.md v1.0；仅依赖 Python 标准库。
-
-rank_scene 不读取图像、不调用模型，也不重算/覆盖 score 的 total_score。
 后续 pipeline 的接入顺序：
     coarse = rank_scene(group_id, scored_candidates, config)
     plan = build_comparison_plan(group_id, scored_candidates, config)

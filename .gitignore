@@ -3,3 +3,14 @@ __pycache__/
 .pytest_cache/
 outputs/
 test_output/
+tests_output/
+.venv*/
+data/testA/prepared/
+data/testB/prepared/
+# Local recovery snapshot contains the pre-cleanup working tree and results.
+archive/cleanup-2026-12-09/before.zip
+archive/cleanup-2026-12-09/*-before.patch
+archive/cleanup-2026-12-09/git-status-before.txt
+# Preserve archived scoring evidence even though live output directories are ignored.
+!archive/cleanup-2026-12-09/legacy/tests_output/
+!archive/cleanup-2026-12-09/legacy/tests_output/**

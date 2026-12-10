@@ -1,6 +1,0 @@
-# 已验证：Python 3.13.9 / Tk 8.6 / Pillow 12.0.0 (Windows)
-# Tkinter 随 Windows 官方 Python 安装，请勾选 Tcl/Tk。
-Pillow==12.0.0
-numpy>=1.24.0
-opencv-python>=4.8.0
-# NIMA 美学为可选功能；需要时另装 requirement.txt 中的 torch / torchvision / pyiqa。

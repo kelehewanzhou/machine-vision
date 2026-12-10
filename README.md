@@ -1,194 +1,197 @@
-# 智能选片系统
+﻿# 智能选片系统
 
-本系统用于从同一场景的多张照片中选择最佳照片，支持原图选片、候选裁剪、五维质量评分、视觉语言模型（VLM）复核、结果预览与导出。
+系统从同一场景的多张 JPEG / PNG 照片中选择最佳照片，支持原图选片、裁剪候选、清晰度 / 曝光 / 色彩 / 美学 / 构图评分，以及可选的视觉语言模型（VLM）成对复核。Tkinter 界面提供导入、参数设置、排名、候选框预览和结果导出。
 
-当前系统已搭建完成，暂未进行测试。本文按现有代码说明使用方法和模块职责，不将功能实现视为测试通过或选片效果已验证。
 
-## 一、运行 GUI 进行选片
+## 安装步骤
 
-### 1. 环境准备与启动
-
-使用 Python 3.10 或更高版本，并确保包含 Tkinter。Windows 官方 Python 安装时需勾选 Tcl/Tk。在项目根目录打开终端，安装基础依赖后启动界面：
+在项目根目录打开 PowerShell。代码使用 Python 3.10+ 语法；本次基础功能核查环境为 Windows、Python 3.13.9、Tk 8.6、Pillow 12.0.0，完整 NIMA 环境尚未在本机验证。
 
 ```powershell
-python -m pip install -r requirements-gui.txt
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m tkinter
+```
+
+最后一条会打开 Tk 测试窗口，关闭后继续。Tkinter 由 Python 的 Tcl/Tk 组件提供，缺失时需安装带 Tcl/Tk 的 Python，不能用 `pip install tkinter` 代替。
+
+后文的 `python` 均指装好依赖的解释器。未激活虚拟环境时，替换为 `.\.venv\Scripts\python.exe`；或先运行：
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+如果 PowerShell 阻止激活脚本，直接使用虚拟环境解释器完整路径即可。基础 GUI 和传统指标无需安装深度模型；如需 NIMA，再安装：
+
+```powershell
+python -m pip install -r requirements-nima.txt
+```
+
+可选依赖包含 torch、torchvision、pyiqa。首次加载 NIMA 可能下载权重；需验证 torch / torchvision 配套情况，安装依赖后仍要手动开启美学评分。旧 `requirements-gui.txt` 与 `requirement.txt` 分别保留为基础 / NIMA 安装的兼容入口。
+
+## 运行方式
+
+### GUI 选片
+
+```powershell
 python app.py
 ```
 
-也可以通过以下方式启动同一界面：
+`python pipeline.py` 启动同一界面，并非命令行批处理。Windows 可双击 `启动界面.bat`，它优先使用项目 `.venv`，否则尝试系统 Python。
+
+当前 GUI 操作统一见 [docs/gui.md](docs/gui.md)。默认真实评分，VLM 与 NIMA 均关闭；模拟演示需显式选择。教师测试使用下述清单批处理，避免用 GUI 哈希 ID 直接评价。
+
+### 准备 TestA
+
+仓库含 A 集 20 组、119 张原始图片（每组含 GT）和 B 集 20 组、93 张图片。prepared 为不提交 Git 的可再生输入，新检出或缺失时先生成：
 
 ```powershell
-python pipeline.py
+python prepare_datasets.py
+python experiments/run_testA_batch.py --dry-run
+python experiments/evaluate.py --manifest data/testA/manifest.json --labels data/annotations/testA_gt_labels.json
 ```
 
-Windows 用户还可以双击项目中的 `启动界面.bat`。如果电脑安装了多个 Python，请使用同一个解释器安装依赖和启动程序；“运行日志 / 错误提示”中会显示实际使用的解释器路径。
+准备脚本保留原图，统一方向、RGB / 白底透明通道和 PNG 格式，确定性打乱后生成 `data/testA/prepared/Axx/imgNNN.png`，并更新清单、GT 标签、核查表；同时清理其生成目录内旧 `imgNNN.jpg/jpeg` 副本，不改原始 Axx 目录。
 
-默认配置关闭 NIMA 美学评分和 VLM 复核，基础算法无需联网。首次使用可保持默认设置，先了解完整操作流程。
+现行评估将 **GT.jpg 本身纳入候选集**，中性编号后的 ID 为该组唯一真值。该解释应与教师实际选片 ID 核对。标签仅供离线评价，不进入评分或模型提示词；旧 PNG 人工投票标签不再使用。
 
-### 2. 导入待选照片
+不带 `--predictions` 的评价命令只校验清单与标签关系，**不计算准确率，也不验证所有图片是否存在 / 可解码**。批处理 `--dry-run` 会检查需要的候选路径。
 
-在左侧“1 图片导入”区域操作：
-
-- **选择文件夹**：导入所选文件夹当前层的 JPEG/PNG 图片，不递归读取子文件夹。
-- **批量导入图片**：手动选择多张 JPEG/PNG 图片。
-- **移除所选**：从当前待选列表移除选中的照片。
-- **清空本组**：清空当前列表并新建场景组。
-
-每次选片应导入**同一场景的至少两张照片**，系统不会自动识别或拆分场景。可使用 `data/testA/A01` 等单个场景文件夹中的照片熟悉操作；如用于后续准确率测评，请按数据集评估规则处理 `GT.jpg`，避免把标准答案当作待选照片。
-
-导入列表显示缩略图和文件名。外部原图 ID 为原文件名去掉扩展名，例如 `01.jpg` 对应 `01`，保留前导零；系统另外生成内部 ID 区分同名文件。导入时会将照片原样复制到 `data/raw/{group_id}/`，并保存 `manifest.json` 映射清单。
-
-### 3. 设置选片参数
-
-在左侧“2 参数设置”区域选择：
-
-| 参数 | 使用说明 |
-|---|---|
-| 运行后端 | 默认“正式算法（真实评分）”，调用实际候选生成、评分和排名；“演示数据（模拟评分）”只用于查看界面和导出流程，分数与候选框为模拟数据。 |
-| 选片模式 | `best_original` 只在完整原图之间选片；`best_overall` 同时评估原图和裁剪候选，为每张原图确定代表画面后排名。 |
-| Top-K | 至少为 2，默认 3；用于粗排前 K 张代表照片的标记及可选 VLM 比较计划，不表示只输出 K 张照片。 |
-| VLM 复核 | 默认关闭；配置真实视觉模型服务后才能启用。 |
-| NIMA 美学 | 默认关闭；安装可选依赖后可启用美学模型评分。 |
-| 五维权重 | 清晰度、曝光、色彩、美学、构图的权重必须是非负有限数，合计为 1。 |
-
-默认五维权重依次为 `0.25、0.20、0.15、0.20、0.20`。某维度缺失时，系统会对其他有效维度的权重重新归一化，无需为了关闭 NIMA 手动修改权重。
-
-### 4. 启动选片与查看结果
-
-1. 点击底部“启动选片”，后台依次执行候选生成、质量评分、粗排、可选 VLM 复核和最终排名。运行期间相关参数会锁定，进度和错误可在日志中查看；可通过“取消”请求停止任务。
-2. 查看“照片评分与排名”：每张原图对应一条代表候选记录，展示各维度分数、综合分和排名。
-3. 查看“全部候选评分”：展示原图与有效裁剪候选；未作为代表的候选不单独占用照片排名。
-4. 点击表格中的记录，联动查看图片预览及候选框。顶部“最佳照片”区域始终显示本轮首选的文件名、原始图片 ID、内部 ID、综合分和推荐理由；查看其他记录不会改变首选。
-5. 查看“运行日志 / 错误提示”，了解图片跳过、模型不可用或评分降级的原因。
-
-缺失维度显示 `—`，JSON 中为 `null`。状态 `ok` 表示流程正常完成，`partial` 表示保留了有效结果但存在缺失或降级，`error` 表示本轮失败。默认关闭 NIMA 时可能出现 `partial`，可结合日志查看并导出有效结果。
-
-修改参数、重新导入或移除照片会使旧结果失效，需要重新运行选片。
-
-### 5. 导出选片结果
-
-| 按钮 | 导出内容 |
-|---|---|
-| 导出 JSON | GUI 参数、图片 ID 映射、算法结果、评分、排名、推荐理由及错误信息。 |
-| 导出 CSV | 每个候选的评分、排名、裁剪框和首选标记等，使用 UTF-8 BOM，便于表格软件打开。 |
-| 保存最佳照片 | 将本轮选中的原图或实际裁剪画面保存为 PNG。 |
-| 保存最佳框图 | 保留完整原图，并叠加本轮最佳候选框，保存为 PNG。 |
-
-点击按钮后选择目标保存位置。每轮选片还会自动生成独立的 `outputs/{run_id}/` 目录；已有运行 ID 不会被覆盖。演示后端报告带有 `is_demo` 标记，框图带有 `DEMO` 字样。
-
-### 6. 可选模型配置
-
-公共默认配置为 [`configs/default.json`](configs/default.json)，界面没有提供的模型参数和阈值在该文件中设置，修改后重新启动界面。
-
-**NIMA 美学评分**：安装可选依赖后，在界面勾选“NIMA 美学”。首次加载可能需要下载模型权重，PyTorch 及 TorchVision 应使用适合当前环境的版本。
+### TestA 批处理与评价
 
 ```powershell
-python -m pip install -r requirement.txt
+python experiments/run_testA_batch.py --vlm off --nima off --mode best_original --tag baseline_original
+python experiments/run_testA_batch.py --vlm off --nima off --mode best_overall --tag baseline_overall
 ```
 
-**VLM 复核**：先在配置中填写真实的 `vlm.model_id`，再在启动 GUI 的终端中设置服务地址和密钥，然后勾选“VLM 复核”。服务地址应为 Chat Completions 兼容接口的完整 URL：
+`--tag` 须使用尚未存在的标识。结果位于 `experiments/results/batch/{tag}/`：
+
+- `predictions.csv`：逐组预测、状态、模式、耗时、VLM 调用情况和结果路径。
+- `summary.json`：配置摘要、是否完成全部 20 组及指标。
+- `per_group_evaluation.csv`：逐组 GT 与预测比较。
+
+主指标为全 20 组 Top-1 命中率，缺失 / 无效预测计入分母；同时报告有效预测覆盖率。`partial` 且 ID 合法时仍可评价。裁剪模式按原图 ID 判断命中，不能用该指标代表裁剪美学质量。
+
+重算已有预测：
+
+```powershell
+python experiments/evaluate.py --manifest data/testA/manifest.json --labels data/annotations/testA_gt_labels.json --predictions experiments/results/batch/baseline_original/predictions.csv --mode best_original --out-dir experiments/results/eval_baseline_original
+```
+
+支持 CSV、JSON、JSONL 或递归包含标准 `result.json` 的目录。请指定某次实验：不要混扫整个 `outputs/`，其中可能有重复场景、GUI 哈希 ID、演示或不同模式。GUI 导出的 `gui_report.json` 有额外包装，当前不能直接传给评价脚本。不同实验使用不同 `--out-dir`，防止同模式摘要被覆盖。
+
+### 可选 NIMA 和 VLM
+
+NIMA 依赖安装好后，在 GUI 勾选“NIMA 美学”或批处理传 `--nima on`。检查实际 `aesthetic_score` 非空，并与同清单、同模式的关闭版本对比，不能只看开关。
+
+VLM 需要兼容 Chat Completions 的视觉服务。在 `configs/default.json` 中设置服务真实支持的 `vlm.model_id`，并在启动程序的同一终端设置：
 
 ```powershell
 $env:PHOTO_VLM_ENDPOINT = "https://your-service.example/v1/chat/completions"
 $env:PHOTO_VLM_API_KEY = "your-api-key"
-python app.py
+python experiments/diagnose_vlm.py pair --group A01
 ```
 
-无需鉴权的本地兼容服务可不设置密钥。启用 VLM 且粗排 Top-K 相邻代表照片的分差小于阈值时，系统会向所配置服务发送这两张候选图片。服务不可用或返回无效结果时，保留数值排名并记录错误。
+endpoint 须为完整 HTTPS 接口 URL，示例地址和密钥不能直接使用。当前实现要求 key 非空，包括本地服务。诊断入口继承公共配置，`single` / `pair` 分别保留单图理解与成对比较能力；默认只预览，显式添加 `--online` 才发送图片并可能计费，可用 `--image-id`、`--other-image-id`、`--model-id` 指定参数。单图理解尚未自动进入主排序，旧脚本已归档。
 
-## 二、各模块说明
-
-整体调用关系为：
-
-```text
-GUI 导入与参数设置
-        ↓
-pipeline 流程编排
-        ↓
-crop 候选取景 → score 五维评分 → rank 数值粗排
-                                      ↓
-                            可选 VLM 成对复核
-                                      ↓
-                               rank 最终排名
-                                      ↓
-                            GUI 预览、报告与导出
+```powershell
+python experiments/run_testA_batch.py --vlm on --nima off --limit 1 --tag vlm_smoke
+python experiments/run_testA_batch.py --vlm on --nima off --confirm-vlm-batch --tag with_vlm
+python experiments/compare_testA_runs.py --baseline experiments/results/batch/baseline_original --vlm experiments/results/batch/with_vlm
 ```
 
-### 1. GUI 界面模块
+批量在线调用需显式传 `--confirm-vlm-batch`，可能消耗服务额度。仅冻结 Top-K 内分差满足条件的相邻候选会比较；`0/0` 表示未触发。比较脚本仅适用完整 `best_original` 无 / 有 VLM 两批结果；绘图另需 `matplotlib`，缺失时仍输出 CSV / JSON。
 
-核心文件：[`src/gui/app.py`](src/gui/app.py)、[`src/gui/backends.py`](src/gui/backends.py)、[`src/gui/support.py`](src/gui/support.py)。
+### TestB 预测
 
-负责照片导入、参数编辑、后台任务调度、进度与取消、评分表格、最佳照片展示、预览及导出。`app.py` 组织窗口和交互；`backends.py` 提供正式流程适配器和模拟后端；`support.py` 处理图片方向、透明图白底显示、导入清单、结果校验及报告生成。根目录的 [`app.py`](app.py) 是 GUI 启动入口。
+B 集没有公开真值，只提交预测 ID，不报告准确率。如需生成 B 清单：
 
-### 2. 流程编排模块
+```powershell
+python prepare_datasets.py --include-testB
+```
 
-核心文件：[`src/pipeline.py`](src/pipeline.py)，主要入口为 `select_scene()`。
+该命令同时重建 A 集生成文件。现有 A 批处理与评价脚本专用于 A，不能直接用于 B。当前可逐组 GUI 选片并导出外部文件 ID，或后续编写独立批处理读取 B 清单、调用 `src.pipeline.select_scene()`。提交前核对 20 组齐全、ID 对应原文件，格式遵循教师要求。
 
-负责加载和校验配置，串联候选生成、评分、粗排、VLM 比较与最终排名，汇总模块错误并保存结果。单张图片或单个候选失败时保留其他可用结果；完全无有效结果时返回失败。根目录的 [`pipeline.py`](pipeline.py) 提供兼容导入和 GUI 启动入口。
+## 参数说明
 
-### 3. 候选取景与裁剪模块
+公共配置为 [`configs/default.json`](configs/default.json)。GUI 未暴露的参数在此设置后重启。旧根配置已归档，不将过时字段并入现行配置。以下为实际默认值：
 
-核心文件：[`src/crop.py`](src/crop.py)，主要入口为 `generate_candidates()`。
+| 参数 | 默认值 | 含义 / 范围 |
+|---|---|---|
+| `mode` | `best_original` | 仅原图；`best_overall` 允许裁剪，每张原图只占一个名次 |
+| `image.max_image_pixels` | 40000000 | 解码像素上限，正整数 |
+| `score.weights` | 0.25 / 0.20 / 0.15 / 0.20 / 0.20 | 清晰度 / 曝光 / 色彩 / 美学 / 构图；有限非负、和为1 |
+| `score.aesthetic_enabled` | `false` | 是否调用 NIMA |
+| `score.model_id` | `nima` | 当前美学模型支持项 |
+| `score.normalization_id` | `score_norm_v1` | 公共归一化版本；模块内部默认已为 v2，待统一 |
+| `score.scoring_profile_id` | `score_profile_v1` | 公共评分版本；模块内部默认已为 v2，待统一 |
+| `crop.aspect_ratios` | 1:1、4:5、16:9 | `[宽,高]` 正整数对 |
+| `crop.scales` | 0.8、0.9、1.0 | 最大内接矩形的线性尺度，`(0,1]` |
+| `crop.positions` | 0、0.5、1 | 横 / 纵组合位置，`[0,1]` |
+| `crop.iou_threshold` | 0.85 | IoU 达阈值即去重，`(0,1]` |
+| `crop.backend_options.subject_coverage_min` | 0.90（代码默认） | 主体覆盖率下限，`[0,1]` |
+| `crop.backend_options.saliency_retention_min` | 0.70（代码默认） | 显著性保留率下限，`[0,1]` |
+| `crop.backend_options.face_score_threshold` | 0.80（代码默认） | YuNet 检测阈值 |
+| `crop.backend_options.face_max_side` | 1280（代码默认） | 人脸检测缩放长边 |
+| `crop.backend_options.face_model_path` | `models/face_detection_yunet_2023mar.onnx` | 人脸权重路径；不可用时尝试显著性定位 |
+| `rank.top_k` | 3 | 整数≥2；复核照片上限，并非只输出 K 项 |
+| `rank.score_gap_threshold` | 5.0 | 分差严格小于该值才计划比较 |
+| `rank.vlm_confidence_threshold` | 0.7 | 置信度严格大于该值才采纳 a/b，tie 保持数值顺序 |
+| `rank.prefer_original_threshold` | 3.0 | 裁剪优势不足该值保留原图，恰好3分可选裁剪 |
+| `vlm.enabled` | `false` | 在线使用需显式开启并配置服务 |
+| `vlm.model_id` | `openai/gpt-5.4-nano` | 仓库配置字符串，须与实际服务匹配 |
+| `vlm.prompt_id` | `pairwise_v1` | 成对提示词版本 |
+| `vlm.timeout_seconds` | 30 | 单次超时秒数，正数 |
+| `vlm.max_retries` | 0 | 初次之外重试次数，0～2 |
+| `runtime.run_id` | `null` | 入口注入唯一标识，已有目录不覆盖 |
 
-负责图像解码、EXIF 方向校正、主体定位、多比例多尺度候选框生成、主体保留约束过滤和 IoU 去重。优先使用 YuNet 人脸检测，无法使用时尝试显著性主体定位；权重默认位于 `models/face_detection_yunet_2023mar.onnx`。
+批处理另支持 `--group A01`、`--limit N`、`--dry-run`、`--tag 标识`、`--weights 清晰度 曝光 色彩 美学 构图`；运行 `python experiments/run_testA_batch.py --help` 查看。
 
-原图模式只返回完整原图候选（`crop_id=0`），仍计算主体和显著性信息供构图评分使用。整体模式默认尝试 `1:1、4:5、16:9` 比例及多个尺度和位置，保留原图并保存有效裁剪。无法定位主体时只保留原图，不强行裁剪。
+缺失维度为 `null`，GUI 显示 `—`，其它有效权重重新归一化。只关闭 NIMA 且其它四维有效时，权重为 0.3125 / 0.25 / 0.1875 / 0 / 0.25，通常返回 `partial`。
 
-### 4. 图像质量评分模块
+## 模块与输出
 
-核心文件：[`src/score.py`](src/score.py)，主要入口为 `score_candidate()`。
-
-| 评分维度 | 评价依据 |
+| 路径 | 职责 |
 |---|---|
-| 清晰度 | 拉普拉斯响应，反映细节与模糊程度。 |
-| 曝光质量 | 平均亮度及过暗、过亮像素比例。 |
-| 色彩表现 | HSV 空间中的色彩、饱和度信息。 |
-| 美学质量 | 可选 NIMA 模型的美学评价结果。 |
-| 构图质量 | 主体覆盖率、显著性保留率，以及主体偏离画面中心的惩罚。 |
+| `app.py`、根 `pipeline.py` | GUI 启动与兼容入口 |
+| `src/pipeline.py` | 配置合并、流程、异常汇总和保存 |
+| `src/crop.py` | 候选框、主体定位、过滤和去重 |
+| `src/score.py` | 五维评分、归一化和权重 |
+| `src/rank.py` | 每图代表、粗排、复核计划和偏好融合 |
+| `src/vlm_eval.py` | 真实图片传输、单图理解、成对比较和校验 |
+| `src/contracts.py` | 公共字段与校验 |
+| `src/gui/` | Tkinter、后端适配、导出 |
+| `experiments/`、`tests/` | 批处理 / 评价 / 诊断与自动测试 |
 
-各维度标准化后按权重得到综合分；缺失维度不按零分处理，而是重分配有效权重。输出保留原始指标、标准化分数、有效权重、综合分、耗时和错误信息。
+算法产物在 `outputs/{run_id}/`，含 `scenes/{group_id}/result.json`、`candidates.jsonl`、`comparisons.jsonl`、`logs/events.jsonl` 和裁剪图，以返回的 `artifacts` 定位。GUI 另存 `gui_report.json`，含外部 ID 映射、界面参数和完整结果；CSV 使用 UTF-8 BOM。
 
-### 5. 照片排名模块
+## 常见问题
 
-核心文件：[`src/rank.py`](src/rank.py)，主要入口为 `rank_scene()`。
+**缺 cv2 / PIL / numpy，或装依赖后仍不能启动？** 用同一解释器执行 `python -m pip install -r requirements.txt`；通过 `python -c "import sys; print(sys.executable)"` 检查。批处理从根目录执行。
 
-负责每张原图的代表候选选择、稳定排序、Top-K 比较计划与 VLM 偏好融合。整体模式先确定每张原图的代表画面，避免同一原图的多个裁剪占满 Top-K；裁剪提升未达到配置阈值时优先保留完整原图。模块消费已有评分，不重复读取图片或计算质量分。
+**找不到 prepared 图片？** 先运行 `python prepare_datasets.py`，再 `--dry-run`；单独评价通过不代表图片路径存在。
 
-### 6. VLM 视觉复核模块
+**为什么 partial / MODEL_UNAVAILABLE？** 默认 NIMA 关闭；也可能 VLM 未配置或失败。查看 errors 的模块、维度和日志。仍有合法预测时可导出，但不能声称完整模型已成功。rank 还会为降级评分添加 INFERENCE_FAILED，需结合上下文判断。
 
-核心文件：[`src/vlm_eval.py`](src/vlm_eval.py)，主要入口为 `compare_images()`。
+**VLM 开启却没有改排名？** 可能未满足分差条件、调用失败、tie、置信度≤0.7，或偏好本就与原顺序一致。查看 comparisons、成功数及 vlm_applied。
 
-负责提示词、两张候选图片的真实传输、模型服务调用、有限重试和响应校验。模型返回偏好 `preferred`、主观把握程度 `confidence` 和中文理由 `reason`，由排名模块决定是否采纳。模型未接入、超时或输出格式无效时记录错误，不生成虚构偏好。
+**NIMA 加载失败？** 检查可选依赖、torch / torchvision 组合和权重下载，可关闭美学先跑基础流程。本次本机没有 torchvision / pyiqa，未验证真实 NIMA 推理。
 
-### 7. 公共契约与配置模块
+**图片导入失败或数量不足？** 每组至少两张可解码 JPEG / PNG，不超过像素上限。读取时校正 EXIF，透明图按白底处理。不要将 A01～A20 的父目录当一个场景导入。
 
-核心文件：[`src/contracts.py`](src/contracts.py)、[`configs/default.json`](configs/default.json)。
+**run_id / tag 已存在？** 使用新标识。程序阻止覆盖旧结果；变更模式、参数或图片后应重新运行。
 
-`contracts.py` 统一候选、评分、比较结果和错误结构的字段与校验规则。配置文件集中管理模式、图片像素上限、裁剪策略、评分权重、Top-K、模型开关及运行参数。各模块通过统一结果信封返回 `schema_version`、`status`、`reason`、`errors` 和 `data`。
+**可以用示例结果算准确率吗？** 模拟后端、单图理解、历史单候选评分不是完整组选片评估；A 调参后仅属开发集表现；B 无真值不算准确率。只有最佳图标签不能直接算完整排序 Kendall's Tau。
 
-### 8. 测试与实验模块
+**如何测试？** 安装 pytest 后运行，GUI 测试需要桌面 / Tk：
 
-主要目录：`tests/`、`experiments/`。
-
-`tests/` 提供裁剪、评分、排名、VLM、流程和 GUI 的测试代码；`experiments/` 提供评估入口及实验方案，供后续检查功能和评估选片效果使用。当前暂未测试，不在本文中列出通过率、准确率或性能结论。
-
-## 三、输出目录与补充文档
-
-GUI 正式流程的主要产物如下；裁剪目录仅在生成有效裁剪时出现：
-
-```text
-data/raw/{group_id}/
-├── manifest.json                     # 导入清单和 ID 映射
-└── ...                               # 原样复制的照片
-
-outputs/{run_id}/
-├── gui_report.json                   # GUI 参数、导入映射和算法结果
-├── scenes/{group_id}/
-│   ├── result.json                   # 场景级标准流程结果
-│   ├── candidates.jsonl              # 候选生成与评分记录
-│   └── comparisons.jsonl             # VLM 比较记录
-├── logs/events.jsonl                 # 流程日志
-└── crops/{group_id}/{image_id}/*.png  # 有效裁剪
+```powershell
+python -m pip install pytest
+python -m pytest tests -q
 ```
 
-接口字段和模块细节可参见 [接口规范](docs/interfaces.md)、[裁剪模块说明](docs/crop.md) 和 [实验说明](experiments/README.md)。部分历史文档包含早期开发或单模块记录；当前系统状态及 GUI 使用流程以本文说明为准。
+当前测试尚未全绿；清理后的实测记录、既有失败及基础环境验证见 [清理与保留报告](docs/cleanup.md)。真实数据实验已移出 pytest 收集，旧日志只作为 legacy 保留，不代表当前测试结果。
+
+本次仅冻结离线正式实验方案，尚无完成20组的正式结果。历史输出保留 / 恢复清单与本地备份说明见 [归档说明](archive/cleanup-2026-12-09/README.md)。A/B 原图、GT、YuNet 与原有 raw 场景均保留。
+
+**bat 能代替可执行交付吗？** 不能，它仍依赖 Python 环境。目前未见 exe 或 Docker 镜像归档；期末需打包并在目标环境验证导入、真实评分、导出。

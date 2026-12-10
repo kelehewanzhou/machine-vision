@@ -1,5 +1,7 @@
 # 候选取景框生成与裁剪模块
 
+当前入口已迁至 experiments/dataset_crop_benchmark.py，按 manifest 使用全局中性 ID，TestA 包含 GT 共119张；B 需先执行 prepare_datasets.py --include-testB。脚本是裁剪诊断，不输出完整选片准确率，临时裁剪在退出后清理。下文99张 A、历史耗时与“全部通过”等数字均为旧口径记录，不能当作当前119张结果或当前测试状态；当前实测见 [清理报告](cleanup.md)。字段契约以 [interfaces.md](interfaces.md) 为准。
+
 ## 1. 模块简介
 
 本模块由成员3负责，主要实现智能选片系统中的候选取景区域生成、主体定位、裁剪约束过滤、候选框去重及裁剪图像保存，为后续图像评分与最优照片选择提供候选数据。
@@ -287,7 +289,7 @@ OK
 
 ### 8.2 正式测试集批量实验
 
-测试文件：`tests/test_dataset.py`
+测试文件：`experiments/dataset_crop_benchmark.py`
 
 测试集A包含99张候选图片，测试集B为四位成员共同整合的93张图片。
 
@@ -386,13 +388,13 @@ python -m unittest discover -s tests -p test_crop.py -v
 运行测试集A：
 
 ```powershell
-python tests/test_dataset.py A
+python experiments/dataset_crop_benchmark.py A
 ```
 
 运行测试集B：
 
 ```powershell
-python tests/test_dataset.py B
+python experiments/dataset_crop_benchmark.py B
 ```
 
 批量测试读取公共配置文件，并按测试模式设置mode和run_id。
@@ -407,7 +409,7 @@ python tests/test_dataset.py B
 
 正式裁剪模块本身不依赖这些回归测试图片。
 
-批量测试脚本中的局部图像编号仅用于测试调用。正式系统应保证image_id在数据集内唯一。
+批量诊断读取 manifest 中的数据集内唯一 image_id，不再仅筛选数字文件或排除 GT；不同场景保留各自 group_id。
 
 ## 10. 文件及产物说明
 
@@ -415,7 +417,7 @@ python tests/test_dataset.py B
 
 - src/crop.py：核心裁剪模块。
 - tests/test_crop.py：自动化测试。
-- tests/test_dataset.py：批量测试。
+- experiments/dataset_crop_benchmark.py：批量测试。
 - docs/crop.md：模块技术说明。
 - models/face_detection_yunet_2023mar.onnx：人脸检测模型。
 

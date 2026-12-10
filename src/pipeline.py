@@ -152,7 +152,7 @@ def select_scene(group_id, images, config=None, *, run_id=None, progress=None, c
     except ContractError as exc:
         return _result(None, str(exc), [_error(exc.code, str(exc), exc.context)])
     except ImportError as exc:
-        command = f'"{sys.executable}" -m pip install -r "{PROJECT_ROOT / "requirements-gui.txt"}"'
+        command = f'"{sys.executable}" -m pip install -r "{PROJECT_ROOT / "requirements.txt"}"'
         return _result(None, "当前 Python 环境缺少算法依赖，详情见日志中的安装命令",
                        [_error("MODEL_UNAVAILABLE", f"缺少依赖：{exc.name}；请在当前环境安装：{command}",
                                {"python_executable": sys.executable, "missing_module": exc.name})])

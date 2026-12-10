@@ -1,0 +1,12 @@
+# Combined dependencies: base + GUI + optional NIMA model environment
+# GUI note: Tkinter is included with Python's Tcl/Tk component; no pip package is required.
+# NIMA note: model weights may be downloaded on first use.
+
+Pillow==12.0.0
+numpy>=1.24.0
+opencv-python>=4.8.0
+
+# Optional NIMA / image-quality model dependencies
+torch>=2.0.0
+torchvision>=0.15.0
+pyiqa==0.1.16

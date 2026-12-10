@@ -1,6 +1,6 @@
 # 智能选片系统接口规范
 
-版本：`1.0`。本文件是模块实现与联调的统一契约。crop、score、rank、VLM 适配器和 pipeline 已接入 GUI；实际运行与验收说明见 [GUI 演示说明](GUI演示说明.md)。可选模型仍需配置对应运行环境。与期中接口冲突的部分按第九节迁移。
+版本：`1.0`。本文件是模块实现与联调的统一契约。crop、score、rank、VLM 适配器和 pipeline 已接入 GUI；当前操作见 [GUI 说明](gui.md)。可选模型仍需配置对应运行环境。与期中接口冲突的部分按第九节迁移。
 
 ## 一、通用规则
 
@@ -70,7 +70,7 @@ ErrorDetail = {
 | `OUTPUT_WRITE_FAILED` | 最终结果无法持久化 | 不重试，流程 error；不声称导出成功 |
 | `INTERNAL_ERROR` | 未预期的程序错误 | 不自动重试，由流程边界隔离并记录堆栈 |
 
-VLM 默认每次超时 30 秒，最多额外重试 2 次；等待依次 1、2 秒，仅对 `retryable=true` 重试。模型响应中的任意值不决定本地状态码。日志以 JSONL 写到 `outputs/{run_id}/logs/events.jsonl`，含 UTC ISO 8601 时间、run_id、module、level、主键、code 和 message；错误堆栈保存在本地日志，禁止写入 API 密钥或完整授权头。
+VLM 默认每次超时 30 秒，默认额外重试 0 次，可配置上限 2 次；启用重试时等待依次 1、2 秒，仅对 `retryable=true` 重试。模型响应中的任意值不决定本地状态码。日志以 JSONL 写到 `outputs/{run_id}/logs/events.jsonl`，含 UTC ISO 8601 时间、run_id、module、level、主键、code 和 message；错误堆栈保存在本地日志，禁止写入 API 密钥或完整授权头。
 
 ## 三、统一数据字段
 
@@ -146,7 +146,8 @@ def rank_scene(
 ) -> Result[SceneRanking]: ...
 
 def select_scene(
-    group_id: str, images: list[ImageRecord], config: dict, *, run_id: str
+    group_id: str, images: list[ImageRecord], config: dict | None = None,
+    *, run_id: str | None = None, progress=None, cancel=None
 ) -> Result[PipelineOutput]: ...
 ```
 
@@ -223,6 +224,8 @@ RankedItem 含 `rank`（从1连续整数）、`group_id`、`image_id`、`crop_id
 
 ### 4.5 流程入口 select_scene
 
+支持可选 progress 回调与 threading.Event 兼容的 cancel；取消在处理边界检查，不能立即打断阻塞推理。未指定 run_id 时由入口生成。rank_scene_with_vlm 是独立的有副作用辅助接口，rank_scene 仍为纯排序。
+
 负责启动校验、分配配置中的 runtime.run_id、逐图生成、逐候选评分、第一次 rank_scene 得到代表和粗排、构造比较计划、调用 VLM、再 rank_scene，最终导出。rank_scene 不承担这类副作用。输入 images 至少两项且 ID 唯一，记录 group_id 均等于参数。pipeline 将 rank_scene 的“仅剩一张”应用于处理后结果，不能把不足两张的原始请求作为完整场景接受。
 
 返回 PipelineOutput 包含 `run_id`、`scene`（SceneRanking）、`artifacts`（`result_path`、`candidates_path`、`comparisons_path`、`log_path` 四个路径）。产物依次为 `outputs/{run_id}/scenes/{group_id}/result.json`、`candidates.jsonl`、`comparisons.jsonl` 及公共日志路径。JSONL 按每次调用写完整结果信封（包括 error），保留失败主键 context/request；不要只落盘成功 data。
@@ -231,7 +234,7 @@ result.json 保存与最终 pipeline 返回一致的信封。先写候选、比�
 
 ## 五、配置基线
 
-[configs/default.json](../configs/default.json) 可直接作为配置文件读取，但它尚不能替代模块实现。基线关闭 VLM 和美学模型，避免虚假模型可用性；启用时必须提供实际模型 ID、权重/服务配置和版本。关闭的美学维度按缺失规则产生 partial，不填造分数。
+[configs/default.json](../configs/default.json) 是当前流程配置。基线关闭 VLM 和美学模型；启用时必须提供实际模型 ID、权重/服务配置和版本。关闭的美学维度按缺失规则产生 partial，不填造分数。公共配置评分标识仍为 score_norm_v1 / score_profile_v1，而 score 模块内部默认标识为 v2；本次文件清理未切换算法版本，复现实验须记录合并后的实际配置。
 
 | 配置项 | 默认值/范围 | 含义 |
 | --- | --- | --- |
@@ -244,7 +247,7 @@ result.json 保存与最终 pipeline 返回一致的信封。先写候选、比�
 | rank.vlm_confidence_threshold | 0.7，[0,1] | 严格大于才采纳 |
 | rank.prefer_original_threshold | 3.0，[0,100] | 裁剪优势不足阈值优先原图 |
 | vlm.timeout_seconds | 30，正数 | 单次调用超时 |
-| vlm.max_retries | 2，整数0～2 | 初次调用以外的重试次数 |
+| vlm.max_retries | 0，整数0～2 | 初次调用以外的重试次数 |
 | image.max_image_pixels | 40000000，正整数 | 解码尺寸上限 |
 
 crop.scales 在 `(0,1]`，crop.positions 在 `[0,1]`，aspect_ratios 每项为两个正整数；IoU 阈值在 `(0,1]`。runtime.run_id 在入口注入，模块不得自行新建另一 run_id。配置快照写入日志，屏蔽后端密钥；密钥用环境变量读取，不进入版本库。
@@ -287,9 +290,9 @@ if generated["data"] is not None:
 
 ## 七、目录与文件输出约定
 
-代码布局见 [README](../README.md)。src 不写入源目录或 data；src/contracts.py 是类型、枚举、版本和校验的唯一代码来源。main.py、app.py 和 evaluate.py 均调用 pipeline，不复制一套选片算法。模型放 models/ 并登记名称、版本、权重来源、哈希、许可、预处理、设备及是否微调；具体采用的库和版本在实际验证后写 requirements.txt。
+代码布局见 [README](../README.md)。算法产物不写入源目录或原始 data；GUI 导入副本和数据准备由各自入口负责。src/contracts.py 是类型、枚举、版本和校验的唯一代码来源。app.py、根 pipeline.py 启动 GUI；experiments/run_testA_batch.py 调用 src.pipeline。experiments/evaluate.py 只读取已有预测与离线标签，不执行选片。模型放 models/ 并登记来源、哈希与许可；基础依赖在 requirements.txt，可选 NIMA 在 requirements-nima.txt。
 
-## 八、后续实现验收清单
+## 八、回归验收清单
 
 - 候选：原图0号、EXIF方向、边界及空框、重复框、稳定编号、原图不落重复文件、裁剪写失败和统计守恒。
 - 评分：保留全部主键、五维原始值与标准分、全维成功、单维失败权重重分配、全维失败、非有限值拒绝、profile 混用拒绝。
